@@ -1,0 +1,16 @@
+# 仓库内一律 LF，Windows 工作区也不做 CRLF 转换。
+# 理由：CI 在 Linux 跑，Docker 镜像也是 Linux；lf 与 CRLF 混用会让 shell 脚本和
+# 金标文件（alembic.ini 之类被工具按行解析的）出现"本地能跑、CI 报错"。
+* text=auto eol=lf
+
+# 二进制，别碰
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.zip binary
