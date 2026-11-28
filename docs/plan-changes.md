@@ -1,0 +1,105 @@
+# plan-changes
+
+> 对 `docs/plan.md` 的修订记录。**只追加，不改写历史。**
+> 每条必须能让读者**只看这一条就还原被替换的段落**：写清改的段落、"之前"原文、"现在"是什么。
+> 单条超过 40 行，说明这是结构性改动，改用 `..\archive\plan-YYYYMMDD-HHmm.md` 存快照。
+
+---
+
+## D-001 定案迁移（2026-11-27）
+
+`docs/plan.md` 由 `..\archive\final-plan-20261127.md` 迁入。迁移时的三处文本调整，均在头部：
+
+| 位置 | 之前 | 现在 |
+|---|---|---|
+| 标题 | `# 企业 AI 工作台 · Final Pre-Plan` | `# 企业 AI 工作台 · 施工计划` |
+| 文档性质说明 | `本文档为开工前最终基线（final pre-plan）` | 增加「本文是唯一施工基线；改动原地替换，理由写 `plan-changes.md`」 |
+| 参照路径 | `archive/planning-v1/04-reference-audit.md` | 保持（文件实际位置未变） |
+
+冻结件 `..\archive\final-plan-20261127.md` 已设只读，永不修改。
+
+---
+
+## D-002 定案前否掉的方案（2026-11-27 补记）
+
+`docs/plan.md` 只写最终做法，不写被否掉的方向。讨论稿清理前，这里是唯一留存。
+
+### 技术类
+
+- **否掉 SQLite dev / MySQL prod 双驱动**：需要两套类型适配（参照项目为此写了专门的 `db-types.ts`），且"本地能跑上线报错"极难查。统一 PostgreSQL。
+- **否掉内存向量 + Milvus**：Milvus 需 etcd + MinIO 三个容器共 1.4–1.85 GB，2C2G 跑不动。改 pgvector，向量与业务同库，权限过滤可进 SQL。
+- **否掉 `(enterprise_id, id)` 组合外键**：单租户下 `enterprise_id` 恒为 1，这笔复杂度防的是不会发生的问题。改为单列外键 + 服务层校验归属。**不宣称具备完整多租户隔离。**
+- **否掉 `canonical_payload_hash`（P0）**：真正的防线是"不接受客户端回传 payload + DTO 校验 + 权限 + 版本 + 事务"。若要加，需先定 canonical JSON 规范，否则会成为"偶发 409 查不出原因"的来源。
+- **否掉 python-jose**：有公开的算法混淆漏洞。改 PyJWT，固定 alg/iss/aud。
+- **否掉 Bearer + localStorage**：改 httpOnly cookie + CSRF。
+- **否掉全局 base repository 自动租户过滤**：难以可靠覆盖原生 SQL、复杂 join、批量写入、后台任务和显式绕过。改为明确的领域查询 + 服务层校验 + 负向测试。
+
+### 业务类
+
+- **否掉真 DAG 工作流引擎**：参照项目的节点表本身不执行（有表、有 UI、运行时从不读取），照抄等于复制它的伪工作流。差异化改押在「受控工具 + 人审 + 审计 + 补偿」。
+- **否掉 PO—收货—发票三单匹配**：语义上 PR ≠ PO，应付 ≠ 发票。P0 只做「申请—收货—应付核对」。真三单匹配需要 PO、发票及明细、数量/金额容差与异常处理，属独立立项。
+- **否掉 `submit_draft` 工具**：与状态机矛盾（`ai_draft` 创建即 `pending`，工具又"转 pending"）。确认只生成 PR 草稿，提交审批走独立人工 API。
+- **否掉"入库纠错只做 `adjust` + 备注"**：只调库存会留下错误应付。改为未付款整单撤销（反向流水 + 收货 reversed + 应付 void）。
+- **否掉 `fin_payment.refund` 状态**：退款与付款是不同业务事件，不当作付款生命周期的下一态。
+- **否掉"每触点最多 3 个工具"这类数字上限**：会逼出上帝工具。改为实质性约束（职责不重叠、schema/权限/审计明确、单次运行轮数/超时/token 预算）。
+- **否掉部分收货进 P0**：P0 整单一次收货，`receipt_status` 字段预留。
+- **否掉多租户切换、移动端 H5、商城、官网 CMS、可视化审批流设计器、DAG 编辑器**。
+
+### 参照来源类
+
+- **否掉把 `qzt`（行简）当参照**：业务层很厚（195k 行 / 252 表）但认知成本过高，且它的 AI 是"三个孤岛"（RAG、场景提示词、MCP 工具互不相通）。只借用过它的「工具 → 权限映射 + 默认拒绝」思路，未留在最终方案里。
+- **否掉"直接 fork 参照项目改造"**：法律上可行（Apache-2.0），但面试权重与原创性都会打折。改为净室复刻：看形态、不看代码。
+
+---
+
+## D-003 工程基线落地时的实现级决定（2026-11-29）
+
+开工后追加。均为**实现级**（不触碰 `plan.md` 的范围与技术选型），记录原因以免下次踩同一个坑。
+
+### D-003.1 配置文件一律 ASCII，中文注释只放 `.py`
+
+**现象**：`alembic upgrade head` 直接崩在 `UnicodeDecodeError: 'gbk' codec can't decode byte 0x8e`。
+**原因**：`alembic.ini` 由 Alembic 用 `encoding="locale"` 读取，Windows 中文环境即 GBK；文件里任何非 ASCII 字节都会炸。同理 `.env` 被 PowerShell 的 `Set-Content` 回写会变 GBK 乱码。
+**做法**：`alembic.ini`、`.env`、`.env.example` 全部只写 ASCII，中文说明移进 `alembic/env.py` 与文档。**新加任何被外部工具读取的配置文件都照此办理。**
+
+### D-003.2 依赖写区间，精确版本由 `uv.lock` 锁定
+
+`pyproject.toml` 用 `>=x,<y` 区间，CI 用 `uv sync --locked`。理由：写死 `==` 会与 `uv.lock` 重复维护，且补丁版本升级要手改两处。
+
+### D-003.3 显式依赖 `tzdata`
+
+**现象**：`ZoneInfo("Asia/Shanghai")` 抛 `ZoneInfoNotFoundError`，但错误信息被我自己的校验包装成"时区名不合法"，误导排查方向。
+**原因**：Windows 和 `python:3.12-slim` 都不带 IANA 时区库。
+**做法**：加入运行时依赖 `tzdata`。
+
+### D-003.4 pytest 用会话级事件循环
+
+**现象**：session 级异步夹具报 `ScopeMismatch`。
+**做法**：`asyncio_default_fixture_loop_scope = "session"` 且 `asyncio_default_test_loop_scope = "session"`，全流程共用一个 loop，退出时统一 `dispose_engine()`。
+
+### D-003.5 ruff 关闭 `RUF001/002/003`
+
+这三条规则查"看起来像 ASCII 的全角标点"。本项目注释、提示文案、错误信息**通篇中文**，全角标点是正确写法，不是陷阱。其余规则（含 `S` bandit 系列）保持开启。
+
+### D-003.6 业务接口套信封，探针不套
+
+`/api/v1/**` 统一 `{code, message, data, trace_id}`；`/healthz`、`/readyz` 返回裸 JSON，便于监控直接读。HTTP 状态码保持语义正确（404 就是 404），不搞"一律 200 + code 判错"。
+
+### D-003.7 本地端口与命名
+
+compose project `eaw`；容器 `eaw-db`；卷 `eaw-pgdata`；DB 端口 5432（与机器上 3306 的 MySQL 不冲突）；API 端口 8000。与 commerce-core 共用服务器时靠 8080 端口切换，不共用容器。
+
+### D-003.8 首个迁移只做 pgvector
+
+扩展单独一个 revision，不与建表混在一起——否则回滚时分不清"删扩展"和"删表"的先后。
+
+### D-003.9 后端不打包安装
+
+`backend/` 是 uv 的"虚拟项目"（无 `[build-system]`），`app/` 靠工作目录导入；pytest 需 `pythonpath = ["."]`。
+
+### D-003.10 本地口令
+
+`deploy/.env` 与 `backend/.env` 用同一个仅本地口令 `local-dev-only-change-me`。两处需手动保持一致；`.env` 永不进 Git，`.env.example` 只放占位值。
+
+---
+

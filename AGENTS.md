@@ -1,0 +1,73 @@
+# AGENTS.md — enterprise-ai-workbench
+
+> 执行会话的入口。**每次新会话开始或上下文压缩后，先读本文件**，再读 `STATUS.md` 与 `docs/phases/` 下当前阶段文件。
+> 本文件放行为约束与红线；施工内容在 `docs/plan.md`；进度在 `STATUS.md`；改动理由在 `docs/plan-changes.md`。
+
+## §0 上下文恢复清单（压缩后按序读）
+
+1. 本文件（`AGENTS.md`）
+2. `STATUS.md` —— 现在在哪、下一步、卡点
+3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
+4. `docs/phases/phaseN.md` —— 当前阶段
+5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
+
+## §1 红线（违反即返工）
+
+### 范围与决策
+
+1. **不重开已定案**。技术选型、业务边界、表结构已定死，见 `docs/plan.md` §12。讨论阶段已结束。
+2. **范围级改动必须先问用户**：新增表／页面／接口、把 AI 工具扩到 `write` 档、引入 DAG、做多租户切换、加移动端、更换主要技术栈。
+3. 实现级改动（文件布局、写法、补丁版本、测试 fixture）可以自己定，但**先记录原因再实施**（写 `plan-changes.md`）。
+4. **验收目标不是页数、表数、工具数**。验收顺序永远是：先"正确的人工业务链" → 再"受控的 AI 写路径" → 最后才扩功能覆盖。
+
+### 参照项目
+
+5. `ref\fyqy-ai-agent\` 是**只读参照**，永不修改。它是产品形态基准，**不是代码来源**。
+6. **不复制它的代码**。可以借鉴产品形态、交互、信息架构；实现独立设计。逐表对照只作"功能覆盖核对"，不作实现规格。
+7. 参照项目自身有缺陷（DAG 是空壳、无财务表、无审批表、0 单测），**不要照抄这些**。
+
+### AI 层红线（本项目核心）
+
+8. **AI 永不直写业务表**。所有 AI 产出只能落 `ai_draft`。
+9. **AI 永不删除任何数据**，**永不审批**。审批、收货、付款只能由人工业务 API 执行。
+10. ToolPolicy 由**服务端 registry** 决定，不接受模型指定。`write` 档在代码里 `raise`。
+11. **不接受客户端回传的 payload / diff**。客户端只提交 `draft_id + version + idempotency_key`。
+12. **LLM 调用不得放在数据库事务内。**
+
+### 密钥与数据
+
+13. 密码、密钥、Token 不进聊天、不进 Git、不进文档。
+14. `archive\` 下是只读冻结件，**永不修改、永不删除**。
+15. 数据库迁移必须可回滚，`upgrade head` 与 `downgrade` 都要在 CI 跑。
+
+### 仓库
+
+16. **不擅自创建远程仓库、不擅自 push**。GitHub 仓库由用户决定。
+17. `.env`、`*.key`、`data/`、`node_modules/`、`.venv/` 永不进 Git。
+
+## §2 文档纪律
+
+| 文件 | 规则 |
+|---|---|
+| `docs/plan.md` | **唯一施工基线**。改动**原地替换**，不追加旧文。 |
+| `docs/plan-changes.md` | **只追加**，不改写历史。每条必须能还原被替换段落：改的段落 / 之前 / 现在。单条超 40 行改用 `archive/plan-YYYYMMDD-HHmm.md` 快照。 |
+| `STATUS.md` | **滚动覆盖**，不追加历史。目标 10 秒读完。 |
+| `docs/phases/phaseN.md` | 阶段**结束即封口**，不再追加；新内容进下一期。 |
+| `docs/candidates.md` | 未定想法，**不是承诺**。 |
+
+## §3 提交规范
+
+- Conventional Commits：`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:`
+- 一个 commit 一件事；提交信息用中文描述"做了什么"，不写"update"
+- 期结束打 tag：`phase1`、`phase2` …
+
+## §4 环境事实
+
+| 项 | 值 |
+|---|---|
+| 项目根 | `E:\projects\enterprise-ai-workbench` |
+| Git 仓库 | `repo\` |
+| Node | 24 LTS（`engines.node` / CI / Dockerfile 三处同版本） |
+| Python | 3.12 |
+| 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**） |
+| 服务器 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |

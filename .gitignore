@@ -1,0 +1,43 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ---- Node ----
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# ---- 环境与密钥（永不进 Git）----
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# ---- 数据 ----
+data/
+*.db
+*.sqlite3
+uploads/
+logs/
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- 本地脚本与草稿 ----
+.scratch/
