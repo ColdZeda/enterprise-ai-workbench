@@ -1,0 +1,43 @@
+name: eaw
+
+# 开发期只需 db 一个容器；期四再加 api / web（见 docs/plan.md §9.1）。
+# 用法：
+#   cd deploy
+#   copy .env.example .env      # 首次
+#   docker compose up -d db
+#   docker compose ps           # 等到 healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: eaw-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-eaw}
+      POSTGRES_USER: ${POSTGRES_USER:-eaw}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置：请先复制 .env.example 为 .env}
+      TZ: UTC
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    command:
+      - postgres
+      # 统一 UTC：DB 存 UTC，业务日按 Asia/Shanghai 换算（plan §3.3 通用规则）
+      - -c
+      - timezone=UTC
+      - -c
+      - log_timezone=UTC
+      - -c
+      - max_connections=50
+      # 让 CREATE EXTENSION vector 可用的镜像已自带，无需额外编译
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eaw} -d ${POSTGRES_DB:-eaw}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  pgdata:
+    name: eaw-pgdata

@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend / lint + types + migrate + test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      db:
+        # 与本地、与期四部署同一个镜像：pgvector 版 PG16
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: eaw
+          POSTGRES_USER: eaw
+          POSTGRES_PASSWORD: eaw_ci_password_not_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eaw -d eaw"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      EAW_APP_ENV: dev
+      EAW_DATABASE_URL: postgresql+asyncpg://eaw:eaw_ci_password_not_secret@localhost:5432/eaw
+      EAW_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else
+      EAW_LOG_LEVEL: INFO
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: 同步依赖（锁定版本）
+        run: uv sync --locked
+
+      - name: ruff lint
+        run: uv run ruff check .
+
+      - name: ruff format 检查
+        run: uv run ruff format --check .
+
+      - name: mypy
+        run: uv run mypy app
+
+      - name: 迁移 upgrade head（空库）
+        run: uv run alembic upgrade head
+
+      - name: 迁移 downgrade base（必须可回滚）
+        run: uv run alembic downgrade base
+
+      - name: 迁移再次 upgrade head
+        run: uv run alembic upgrade head
+
+      - name: pytest
+        run: uv run pytest -q

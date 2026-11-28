@@ -1,0 +1,86 @@
+[project]
+name = "eaw-backend"
+version = "0.1.0"
+description = "企业 AI 工作台 — 后端（FastAPI + SQLAlchemy 2.0 异步 + PostgreSQL 16）"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+# 版本策略：这里写兼容区间，**精确版本由 uv.lock 锁定**（CI 用 --locked 安装）。
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.34,<1.0",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1",
+    "asyncpg>=0.30,<1.0",
+    "alembic>=1.14,<2.0",
+    "pydantic>=2.10,<3.0",
+    "pydantic-settings>=2.7,<3.0",
+    "pyjwt>=2.10,<3.0",
+    "python-multipart>=0.0.20,<1.0",
+    # Windows 与 python:3.12-slim 都不带 IANA 时区库，zoneinfo 需要它
+    "tzdata>=2024.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9.0",
+    "pytest-asyncio>=0.25,<1.0",
+    "httpx>=0.28,<1.0",
+    "ruff>=0.8,<1.0",
+    "mypy>=1.14,<2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 让 `import app` 生效，不依赖可编辑安装（本项目是 uv 的"虚拟项目"，不打包安装）
+pythonpath = ["."]
+asyncio_mode = "auto"
+# 全流程共用一个事件循环：异步连接池跨测试复用，退出时统一 dispose。
+# 否则 session 级异步夹具会撞上 pytest-asyncio 的 function 级 loop，报 ScopeMismatch。
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-q --strict-markers"
+markers = [
+    "db: 需要真实 PostgreSQL 的测试",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",   # pycodestyle / pyflakes
+    "I",             # isort
+    "UP",            # pyupgrade
+    "B",             # bugbear
+    "ASYNC",         # 异步误用
+    "S",             # bandit 安全规则
+    "RUF",
+]
+ignore = [
+    "S101",   # 测试里允许 assert
+    "B008",   # FastAPI 的 Depends() 默认值是标准写法
+    # 注释/文档/提示文本用中文，全角标点是刻意的，不是"看起来像 ASCII 的陷阱"
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]        # 测试里的假密码/假 token
+"alembic/versions/*" = ["E501"]     # 迁移文件长行不拆
+"app/core/config.py" = ["S105"]     # 这里就是"占位密钥"这个字符串的定义处
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+plugins = ["pydantic.mypy"]
+exclude = ["alembic/versions/"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*"]
+disallow_untyped_defs = false
+ignore_errors = true
