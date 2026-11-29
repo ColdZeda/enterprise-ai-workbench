@@ -109,6 +109,39 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/purchase',
+    component: Layout,
+    redirect: '/purchase/requests',
+    name: 'Purchase',
+    meta: {
+      title: '采购',
+      icon: 'vi-ant-design:shopping-cart-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'requests',
+        component: () => import('@/views/Purchase/Requests.vue'),
+        name: 'PurchaseRequests',
+        meta: {
+          title: '采购申请',
+          icon: 'vi-ant-design:file-text-outlined',
+          menu: 'purchase:request'
+        }
+      },
+      {
+        path: 'approve',
+        component: () => import('@/views/Purchase/Approve.vue'),
+        name: 'PurchaseApprove',
+        meta: {
+          title: '审批',
+          icon: 'vi-ant-design:audit-outlined',
+          menu: 'purchase:approve'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',

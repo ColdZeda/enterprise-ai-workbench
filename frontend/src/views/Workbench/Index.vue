@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { ElCard, ElEmpty, ElSkeleton, ElTag, ElButton, ElTable, ElTableColumn } from 'element-plus'
 import dayjs from 'dayjs'
 import { useUserStore } from '@/store/modules/user'
-import { getLowStockApi, listPayablesApi, listRequestsApi, type ItemInfo } from '@/api/workbench'
+import { getLowStockApi, listPayablesApi, type ItemInfo } from '@/api/workbench'
+import { listRequestsApi } from '@/api/purchase'
 import { listDraftsApi, listActionsApi, type ActionItem } from '@/api/assistant'
 
 const userStore = useUserStore()
@@ -68,7 +69,7 @@ const load = async () => {
             pendingDrafts.value = res.data?.total ?? 0
           })
           .catch(() => {}),
-        listRequestsApi({ approval_status: 'submitted', page: 1, page_size: 1 })
+        listRequestsApi({ approval_status: 'pending', page: 1, page_size: 1 })
           .then((res) => {
             pendingApprovals.value = res.data?.total ?? 0
           })
