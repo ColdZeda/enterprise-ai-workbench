@@ -67,7 +67,7 @@
 |---|---|
 | 项目根 | `E:\projects\enterprise-ai-workbench` |
 | Git 仓库 | `repo\`；远程 <https://github.com/ColdZeda/enterprise-ai-workbench>（public，`main`） |
-| 远程推送 | 凭据在 Windows 凭据管理器里，`git push` 直接可用（**不要把 token 写进仓库或聊天**） |
+| 远程推送 | 两个远端：`origin` = GitHub（主），`gitee` = Gitee 镜像。**推送要两个都推**：`git push origin main; git push gitee main`。upstream 必须是 `origin/main`——`git push -u gitee main` 会把 upstream 改到 gitee，之后 `git push` 就推错地方（踩过）。凭据在 Windows 凭据管理器（**不要把 token 写进仓库或聊天**） |
 | CI | `.github/workflows/ci.yml`；GitHub Actions，两个 job：`backend`（含 `pgvector/pgvector:pg16` service）+ `frontend`（pnpm `--frozen-lockfile` → `ts:check` → `build`） |
 | Node | 24 LTS（`node -v` = v24.x）；包管理器 **pnpm 9.15.9**（`packageManager` 里锁 9.15.3） |
 | 前端 | `frontend\`；模板 `vue-element-plus-admin` **v2.10.0 / commit `a65b3f5`**（**锁 commit，不跟 main**，main 已跳到 3.1.0 新栈）。`pnpm dev` → 4000，`/api` 代理到 8000 |
