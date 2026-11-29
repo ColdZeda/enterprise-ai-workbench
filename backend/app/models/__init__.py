@@ -1,11 +1,40 @@
 """SQLAlchemy 模型。
 
-按业务域分文件（org / purchase / inventory / finance / kb / agent / ai），
+按业务域分文件（org / purchase / inventory / finance / ai），
 **每新增一个模型域，必须在这里 import 一次**，否则 Alembic autogenerate 看不到它。
 """
 
 from __future__ import annotations
 
+from app.models.ai import AiAction, AiDraft
+from app.models.finance import Payable, Payment
+from app.models.inventory import InventoryMovement
 from app.models.org import Department, Enterprise, Role, User
+from app.models.purchase import (
+    Item,
+    PurchaseApproval,
+    PurchaseRequest,
+    PurchaseRequestItem,
+    Receipt,
+    ReceiptItem,
+    Supplier,
+)
 
-__all__ = ["Department", "Enterprise", "Role", "User"]
+__all__ = [
+    "AiAction",
+    "AiDraft",
+    "Department",
+    "Enterprise",
+    "InventoryMovement",
+    "Item",
+    "Payable",
+    "Payment",
+    "PurchaseApproval",
+    "PurchaseRequest",
+    "PurchaseRequestItem",
+    "Receipt",
+    "ReceiptItem",
+    "Role",
+    "Supplier",
+    "User",
+]

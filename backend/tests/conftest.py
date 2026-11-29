@@ -48,18 +48,50 @@ async def _cleanup_engine() -> AsyncIterator[None]:
     await dispose_engine()
 
 
-async def _reset_org_tables() -> None:
+# 显式列出所有业务表：业务表的 enterprise_id 是普通列（plan §3.5 不建组合外键），
+# 所以 TRUNCATE 的 CASCADE 到不了它们，必须自己点全。
+_ALL_TABLES = (
+    "inv_movement",
+    "fin_payment",
+    "fin_payable",
+    "pr_receipt_item",
+    "pr_receipt",
+    "pr_approval",
+    "pr_request_item",
+    "pr_request",
+    "ai_draft",
+    "ai_action",
+    "md_item",
+    "md_supplier",
+    "sys_user",
+    "sys_role",
+    "sys_dept",
+    "enterprise",
+)
+
+
+async def _reset_all_tables(*, with_history: bool) -> None:
     async with session_scope() as session:
-        await session.execute(
-            text("TRUNCATE sys_user, sys_role, sys_dept, enterprise RESTART IDENTITY CASCADE")
-        )
-        await seed_demo_data(session)
+        await session.execute(text(f"TRUNCATE {', '.join(_ALL_TABLES)} RESTART IDENTITY CASCADE"))
+        # 单据号序列不在 TRUNCATE 范围内，单独重置，让断言里的单号可预测
+        for sequence in ("seq_pr_request_no", "seq_pr_receipt_no", "seq_fin_payment_no"):
+            await session.execute(text(f"ALTER SEQUENCE {sequence} RESTART WITH 1"))
+        await seed_demo_data(session, with_history=with_history)
 
 
 @pytest.fixture
 async def seeded() -> AsyncIterator[None]:
-    """组织数据就绪（演示账号可用）。"""
-    await _reset_org_tables()
+    """组织 + 主数据就绪（不带历史单据），供认证/权限用例使用。"""
+    await _reset_all_tables(with_history=False)
+    reset_throttle()
+    yield
+    reset_throttle()
+
+
+@pytest.fixture
+async def seeded_purchase() -> AsyncIterator[None]:
+    """组织 + 主数据 + 2 张历史采购单（5 条流水 / 2 张应付，其中 1 张逾期）。"""
+    await _reset_all_tables(with_history=True)
     reset_throttle()
     yield
     reset_throttle()

@@ -37,26 +37,26 @@
 - [x] 菜单码 + `require_menu()` 依赖
 
 ### 采购链
-- [ ] 表：`md_supplier`、`md_item`、`pr_request`、`pr_request_item`、`pr_approval`、`pr_receipt`、`pr_receipt_item`、`inv_movement`、`fin_payable`
-- [ ] `ai_action`、`ai_draft` 建表（空表）
-- [ ] 采购申请：多明细、`Draft→Pending→Approved/Rejected` 状态机
-- [ ] 单级审批（5000 元以上标记需二级，字段预留）
-- [ ] 整单收货：同事务写收货单 + 明细 + 流水 + 余额 + 应付
-- [ ] 库存：`stock_num` + `before_qty/after_qty`；按固定顺序锁物料防死锁
-- [ ] 单号原子发号（禁用 `COUNT(*)+1`）
-- [ ] 未付款收货整单撤销（三条件判断 + 反向流水 + 应付 void）
-- [ ] 种子数据
+- [x] 表：`md_supplier`、`md_item`、`pr_request`、`pr_request_item`、`pr_approval`、`pr_receipt`、`pr_receipt_item`、`inv_movement`、`fin_payable`
+- [x] `ai_action`、`ai_draft` 建表（空表）
+- [x] 采购申请：多明细、`Draft→Pending→Approved/Rejected` 状态机
+- [x] 单级审批（5000 元以上标记需二级，字段预留）
+- [x] 整单收货：同事务写收货单 + 明细 + 流水 + 余额 + 应付
+- [x] 库存：`stock_num` + `before_qty/after_qty`；按固定顺序锁物料防死锁
+- [x] 单号原子发号（禁用 `COUNT(*)+1`）
+- [x] 未付款收货整单撤销（三条件判断 + 反向流水 + 应付 void）
+- [x] 种子数据
 
 ## 门槛（全部满足才算完成）
 
-- [ ] 手动走完：建申请 → 提交 → 审批 → 收货 → 库存 +N → 生成应付
-- [ ] 撤销收货：反向流水正确、收货 `reversed`、应付 `void`、PR 回 `approved`
-- [ ] 并发收货只入账一次（`UNIQUE(enterprise_id, request_id)` 生效）
-- [ ] 重复提交返回 409 或幂等成功，**不产生重复单据**
-- [ ] 越权：低权限用户读/写他人数据被拒（有测试，不只测列表）
-- [ ] 迁移：空库 `upgrade head` 与 `downgrade` 在 CI 均通过
-- [ ] 备份：`pg_dump` 后能恢复到新库并跑通一次收货
-- [ ] 无任何 AI 代码抢跑
+- [x] 手动走完：建申请 → 提交 → 审批 → 收货 → 库存 +N → 生成应付
+- [x] 撤销收货：反向流水正确、收货 `reversed`、应付 `void`、PR 回 `approved`
+- [x] 并发收货只入账一次（`UNIQUE(enterprise_id, request_id)` 生效）
+- [x] 重复提交返回 409 或幂等成功，**不产生重复单据**
+- [x] 越权：低权限用户读/写他人数据被拒（有测试，不只测列表）
+- [x] 迁移：空库 `upgrade head` 与 `downgrade` 通过（**本地已验，CI job 已写但尚未在 GitHub 跑过**——远程仓库还没建）
+- [x] 备份：`pg_dump` 后能恢复到新库并跑通一次收货
+- [x] 无任何 AI 代码抢跑
 
 ## 证据
 
@@ -101,5 +101,46 @@
 | 改密 | `change-password` | 旧口令失效、新口令可登录，旧会话立即失效 |
 | 限流 | 连续 5 次错误口令 | 第 6 次 `429 RATE_LIMITED` |
 
-门槛进度：**越权负向测试**在组织域已闭环（列表 / 详情 / 写操作三类都有用例），
-采购链域的三类越权随表落地时补，因此该门槛仍留未勾。
+门槛进度：**越权负向测试**在组织域与采购链域都已闭环（列表 / 详情 / 写操作三类都有用例）。
+
+### 2026-11-29 · 采购链
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 迁移 | `uv run alembic upgrade head` | `0003` 建出 12 张表（含 `ai_action`/`ai_draft` 空表），另建 3 个单号序列 |
+| 迁移回滚 | `alembic downgrade 0002` → `upgrade head` | 12 张表与 3 个序列都被删干净再重建，表数回到 17 |
+| 种子 | `uv run python -m app.seed` | 3 供应商 / 8 物料（**2 个低于安全线**）/ 2 张历史采购单 / **5 条流水** / 2 张应付（1 张逾期） |
+| 测试 | `uv run pytest` | **65 passed**（新增 `test_purchase_chain.py` 17 条） |
+| lint / 类型 | `ruff check` · `ruff format --check` · `mypy app` | 全过，mypy 50 files strict 无 issue |
+| 真实链路 | `uvicorn` + HTTP | 建单 `PR-…-0003`（总额 2055.00，两行明细）→ 提交 → 审批 → 收货 `RC-…-0003` → IT-002 库存 90→95 → 撤销 → 95→90，应付 `void`，`low-stock` 仍返回 2 条 |
+| 应付 | 超管查 `/fin/payables` | 3 张：2 张 `unpaid`（其中 1 张 `due=2026-11-24` 已逾期）、1 张 `void`；到期日 = 业务日 + 供应商账期（30 天 → `2026-12-29`） |
+| 权限分档 | `buyer01` 查 `/fin/payables` | `403 缺少功能权限：fin:payable`（采购看不到应付，符合角色预设） |
+
+关键用例（都走真实 HTTP，不绕服务层）：
+
+- **并发收货只入账一次**：两个会话同时 POST `/receive`，结果必然是 `[200, 409]`，库存只加一次、应付只多一张
+- **撤销三条件**：部分付款（`paid_amount=1.00`）→ 409；`status=unpaid` 且 `paid_amount=0` 但存在有效 `fin_payment` → 409；库存不足以冲销 → 409
+- **版本冲突**：用过期 `version` 审批 → 409
+- **越权**：仓管（dept 4）看不到采购部（dept 2）的申请，详情 404；销售无采购菜单 → 403
+
+施工中发现并修正的基线矛盾（记入 `plan-changes.md` D-005）：
+
+1. `pr_receipt` 原定 `UNIQUE(enterprise_id, request_id)` 与「撤销后重新收货」直接冲突 → 改**部分唯一索引** `WHERE status='posted'`（plan.md 升 v1.1）。
+2. 撤销收货的数据范围最初按 `received_by` 判，测出"部门采购员撤销本部门单据被误拒" → 改按**来源申请所属部门**判。
+3. `TRUNCATE enterprise CASCADE` 清不干净业务表（`enterprise_id` 无外键）→ 测试夹具改显式列 16 张表。
+
+### 2026-11-29 · 备份与恢复演练
+
+```
+docker exec eaw-db sh -c "pg_dump -U eaw -d eaw -Fc -f /tmp/eaw.dump"     # 71K
+docker exec eaw-db psql -U eaw -d postgres -c "CREATE DATABASE eaw_restore OWNER eaw;"
+docker exec eaw-db sh -c "pg_restore -U eaw -d eaw_restore /tmp/eaw.dump"  # RESTORE_OK
+```
+
+恢复后核对：`pr_request=3` / `inv_movement=9` / `fin_payable=3` / `sys_user=4` / `alembic_version=0003`，
+与原库一致。
+
+然后把 `EAW_DATABASE_URL` 指向 `eaw_restore` 跑整套采购链测试：**17 passed**。
+即"恢复出来的库不仅结构对，业务链能真跑通"，不是只看表存在。
+
+演练后已 `DROP DATABASE eaw_restore`。

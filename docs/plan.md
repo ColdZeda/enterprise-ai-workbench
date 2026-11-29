@@ -1,6 +1,6 @@
 # 企业 AI 工作台 · 施工计划
 
-> 版本：**v1.0**（定版 2026-11-27）｜**本文是唯一施工基线**：做什么、什么顺序、什么门槛。
+> 版本：**v1.1**（v1.0 定版 2026-11-27；v1.1 修正 `pr_receipt` 唯一性，2026-11-29）｜**本文是唯一施工基线**：做什么、什么顺序、什么门槛。
 > **改动规则：原地替换，不追加旧文。** 改动理由与还原点写 `docs/plan-changes.md`。
 > 冻结件：`..\archive\final-plan-20261127.md`（只读，永不修改）。
 > 参照项目副本：`..\ref\fyqy-ai-agent\`（`main` @ `ffe207f`）——任何一页拿不准「它原本有什么」，查这里，**不要凭记忆推断**。
@@ -186,7 +186,7 @@ repo/
 | `pr_request` | `supplier_id` **必填**；`approval_status / receipt_status / version / total_amount`；`source_draft_id`（手工单可空）；**`UNIQUE(enterprise_id, no)`**；**部分唯一索引** `UNIQUE(enterprise_id, source_draft_id) WHERE source_draft_id IS NOT NULL`（意图明确，只索引 AI 来源单据） |
 | `pr_request_item` | `request_id, item_id, qty, unit_price, amount`；`CHECK(qty>0)`、`CHECK(unit_price>=0)` |
 | `pr_approval` | `request_id, attempt_no, step, approver_id, action, acted_at`；**`UNIQUE(request_id, attempt_no, step)`**；重提 `attempt_no+1`，不覆盖历史 |
-| `pr_receipt` | `receipt_no, request_id, status(posted/reversed), received_at`；**P0 整单一次收货 → `UNIQUE(enterprise_id, request_id)`** |
+| `pr_receipt` | `receipt_no, request_id, status(posted/reversed), received_at`；**P0 整单一次收货 → 部分唯一索引** `UNIQUE(enterprise_id, request_id) WHERE status='posted'`（撤销掉的那张不占位，否则"撤销后重新收货"不成立。v1.1 修正，见 plan-changes D-005） |
 | `pr_receipt_item` | `receipt_id, request_item_id, item_id, qty, unit_cost, amount`；**`UNIQUE(receipt_id, request_item_id)`**；服务层校验属于同一申请 |
 | `inv_movement` | **正 `qty` + 明确 `type`**（服务层定方向）；`before_qty/after_qty`；`ref_type/ref_id/ref_item_id`；**来源明细唯一约束防重复入账** |
 | `fin_payable` | `supplier_id, source_receipt_id, amount, paid_amount, due_date, status`；**`UNIQUE(enterprise_id, source_receipt_id)`**；**`CHECK(0<=paid_amount<=amount)`** |
@@ -642,6 +642,7 @@ services:
 | 2026-11-26 | v0.2 | 基于审计重写 §3：表数 21→38；修正库存存储、多租户、用户角色；新增 §12 |
 | 2026-11-26 | **v0.3** | 采纳外部审计二审：①采购链补 `supplier_id`/`pr_receipt_item`/唯一约束（39 表）②新增 §3.3 最小闭合模型、§4.4 三条事务、§4.5 回滚分级 ③状态拆 approval/receipt/payable 三轴 ④删除 `submit_draft`，`ai_action` 拆 execution/review ⑤草稿确认协议（version/expires/409）⑥认证换 PyJWT + CSRF + 会话撤销 ⑦删 SQLite、删 DAG、三单匹配改名移出 ⑧工具约束改为实质性约束 ⑨四期重排 ⑩补 §8.2 非功能需求 ⑪「功能对等」重新定义 |
 | 2026-11-27 | **v0.4** | 采纳三审收口：①新增 §3.5 单租户边界（不建组合外键、不宣称完整隔离）②`canonical_payload_hash` P0 不做 ③撤销收货改为三条件判断，否则 409 走人工贷记；`fin_payment` 不加 refund 状态 ④`source_draft_id` 改部分唯一索引 ⑤期三拆 3A-1/3A-2/3B/3C 四次独立验收 ⑥期四 80–130h，新增期五「展示包」50–70h，并明确**期二结束即可展示** ⑦工时改 565/700/900 三档（修正 v0.3 中「480h 乐观值低于各期下限 565h」的算术错误）⑧新增最终验收原则：先人工链、再 AI 写路径、最后扩功能；页数/表数/工具数不是验收目标 |
+| 2026-11-29 | **v1.1** | 施工中修正：§3.3 `pr_receipt` 唯一约束改为**部分唯一索引**（`WHERE status='posted'`）。原写法与 §4.1「撤销后 PR 回 approved」矛盾——撤销掉的那张仍占唯一键，重新收货必撞。理由与还原点见 `plan-changes.md` D-005.1 |
 
 ---
 

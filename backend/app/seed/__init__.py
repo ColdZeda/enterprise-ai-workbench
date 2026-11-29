@@ -11,16 +11,22 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import date, timedelta
+from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import join_list
 from app.core.logging import get_logger, setup_logging
 from app.core.menus import ALL_MENU_CODES, Menu
+from app.core.principal import Principal
 from app.core.security import hash_password
 from app.models.base import DATA_SCOPE_ALL, DATA_SCOPE_DEPT, DATA_SCOPE_SELF
+from app.models.finance import Payable
 from app.models.org import Department, Enterprise, Role, User
+from app.models.purchase import Item, Supplier
+from app.schemas.purchase import RequestIn, RequestItemIn
 
 logger = get_logger(__name__)
 
@@ -106,8 +112,12 @@ async def _ensure_user(
     return user
 
 
-async def seed_demo_data(session: AsyncSession) -> dict[str, int]:
-    """写入演示数据，返回各表新增情况（用于日志与测试断言）。"""
+async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) -> dict[str, int]:
+    """写入演示数据，返回各表新增情况（用于日志与测试断言）。
+
+    `with_history=False` 只写组织与主数据，不造历史单据——
+    组织/权限测试不需要两张收货单，跑了只是拖慢。
+    """
     await _ensure_enterprise(session)
 
     dept_gm = await _ensure_dept(session, code="GM", name="总经办", sort_order=10)
@@ -182,8 +192,231 @@ async def seed_demo_data(session: AsyncSession) -> dict[str, int]:
     )
 
     await session.commit()
-    logger.info("种子数据写入完成")
-    return {"depts": 4, "roles": 4, "users": 4}
+    logger.info("组织数据写入完成")
+
+    await _seed_catalog(session)
+    if not with_history:
+        return {"depts": 4, "roles": 4, "users": 4}
+    counts = await _seed_history(session, operator_id=1)
+    return {"depts": 4, "roles": 4, "users": 4, **counts}
+
+
+# ------------------------------------------------------------------ 主数据
+
+
+_SUPPLIERS: list[dict[str, object]] = [
+    {
+        "code": "SUP-001",
+        "name": "宁波恒达五金有限公司",
+        "contact_name": "陈经理",
+        "contact_phone": "13900000001",
+        "address": "浙江省宁波市北仑区工业路 88 号",
+        "credit_days": 30,
+    },
+    {
+        "code": "SUP-002",
+        "name": "苏州精工铜材有限公司",
+        "contact_name": "刘经理",
+        "contact_phone": "13900000002",
+        "address": "江苏省苏州市吴中区经济开发区 12 号",
+        "credit_days": 45,
+    },
+    {
+        "code": "SUP-003",
+        "name": "上海汇川机电设备有限公司",
+        "contact_name": "周经理",
+        "contact_phone": "13900000003",
+        "address": "上海市嘉定区安亭镇曹安公路 3000 号",
+        "credit_days": 15,
+    },
+]
+
+# 8 个物料，其中 IT-002 / IT-003 的库存低于安全线（"待办中心"的异常区要有东西可显示）
+_ITEMS: list[dict[str, object]] = [
+    {
+        "code": "IT-001",
+        "name": "内六角螺丝 M6",
+        "spec": "M6×20 不锈钢",
+        "unit": "个",
+        "category": "标准件",
+        "stock_num": Decimal("500"),
+        "safety_stock": Decimal("200"),
+        "purchase_price": Decimal("0.3500"),
+    },
+    {
+        "code": "IT-002",
+        "name": "铝板 2mm",
+        "spec": "6061-T6 1220×2440",
+        "unit": "张",
+        "category": "原材料",
+        "stock_num": Decimal("80"),
+        "safety_stock": Decimal("100"),
+        "purchase_price": Decimal("215.0000"),
+    },
+    {
+        "code": "IT-003",
+        "name": "铜线 1.5mm²",
+        "spec": "TU1 无氧铜",
+        "unit": "米",
+        "category": "原材料",
+        "stock_num": Decimal("30"),
+        "safety_stock": Decimal("50"),
+        "purchase_price": Decimal("6.8000"),
+    },
+    {
+        "code": "IT-004",
+        "name": "深沟球轴承 6204",
+        "spec": "ZZ 密封",
+        "unit": "个",
+        "category": "标准件",
+        "stock_num": Decimal("120"),
+        "safety_stock": Decimal("50"),
+        "purchase_price": Decimal("12.5000"),
+    },
+    {
+        "code": "IT-005",
+        "name": "三相异步电机 1.5kW",
+        "spec": "YE3-90L-4",
+        "unit": "台",
+        "category": "外购件",
+        "stock_num": Decimal("12"),
+        "safety_stock": Decimal("10"),
+        "purchase_price": Decimal("680.0000"),
+    },
+    {
+        "code": "IT-006",
+        "name": "摆线针轮减速机",
+        "spec": "BWD-1.5",
+        "unit": "台",
+        "category": "外购件",
+        "stock_num": Decimal("6"),
+        "safety_stock": Decimal("5"),
+        "purchase_price": Decimal("980.0000"),
+    },
+    {
+        "code": "IT-007",
+        "name": "同步带",
+        "spec": "HTD 8M-1200",
+        "unit": "条",
+        "category": "易耗品",
+        "stock_num": Decimal("200"),
+        "safety_stock": Decimal("100"),
+        "purchase_price": Decimal("35.0000"),
+    },
+    {
+        "code": "IT-008",
+        "name": "锂基润滑脂",
+        "spec": "3# 15kg 桶装",
+        "unit": "桶",
+        "category": "易耗品",
+        "stock_num": Decimal("40"),
+        "safety_stock": Decimal("20"),
+        "purchase_price": Decimal("260.0000"),
+    },
+]
+
+
+async def _seed_catalog(session: AsyncSession) -> None:
+    for raw in _SUPPLIERS:
+        exists = await session.execute(select(Supplier.id).where(Supplier.code == raw["code"]))
+        if exists.scalar_one_or_none() is None:
+            session.add(Supplier(**raw))
+    for raw in _ITEMS:
+        exists = await session.execute(select(Item.id).where(Item.code == raw["code"]))
+        if exists.scalar_one_or_none() is None:
+            session.add(Item(**raw))
+    await session.commit()
+
+
+# ------------------------------------------------------------------ 历史单据
+
+
+def _system_principal(user_id: int) -> Principal:
+    """种子数据里的"操作人"。
+
+    收货走的是 `post_receipt`，它会校验操作人对该申请的数据可见性；
+    演示数据里统一用超管身份入账，免得为了造数据再造跨部门的假账号。
+    """
+    return Principal(
+        user_id=user_id,
+        username="admin",
+        real_name="系统管理员",
+        dept_id=1,
+        is_super=True,
+        data_scope=DATA_SCOPE_ALL,
+        menu_codes=frozenset(ALL_MENU_CODES),
+    )
+
+
+async def _seed_history(session: AsyncSession, *, operator_id: int) -> dict[str, int]:
+    """用**真实业务服务**造两张历史单，而不是手写 INSERT。
+
+    手写 INSERT 的种子数据迟早和业务逻辑跑偏（比如金额算错、流水没写、应付漏建）。
+    走服务层意味着：种子跑通了，说明收货事务本身是通的。
+    """
+    if (await session.execute(select(func.count()).select_from(Supplier))).scalar_one() == 0:
+        return {"suppliers": 0, "items": 0}
+
+    existing = (await session.execute(select(func.count()).select_from(Payable))).scalar_one()
+    if existing:
+        return {"suppliers": len(_SUPPLIERS), "items": len(_ITEMS)}
+
+    # 延迟导入：seed 被 services 反向引用会形成循环
+    from app.services.purchase import approve_request, create_request, submit_request
+    from app.services.receipt import post_receipt
+
+    principal = _system_principal(operator_id)
+    suppliers = {s.code: s.id for s in (await session.execute(select(Supplier))).scalars().all()}
+    items = {i.code: i for i in (await session.execute(select(Item))).scalars().all()}
+
+    # 第一单：2 行明细
+    first = await create_request(
+        session,
+        principal,
+        RequestIn(
+            supplier_id=suppliers["SUP-001"],
+            dept_id=2,
+            reason="常备料补库",
+            items=[
+                # 10 张：收完 IT-002 变 90，仍低于安全线 100 —— 演示"低库存告警"要有 2 条
+                RequestItemIn(item_id=items["IT-002"].id, qty=Decimal("10")),
+                RequestItemIn(item_id=items["IT-004"].id, qty=Decimal("10")),
+            ],
+        ),
+    )
+    await submit_request(session, principal, first.id, first.version)
+    await approve_request(session, principal, first.id, first.version, "同意")
+    first_receipt = await post_receipt(session, principal, first.id)
+
+    # 第二单：3 行明细（合计正好 5 条库存流水）
+    second = await create_request(
+        session,
+        principal,
+        RequestIn(
+            supplier_id=suppliers["SUP-002"],
+            dept_id=2,
+            reason="季度备料",
+            items=[
+                RequestItemIn(item_id=items["IT-001"].id, qty=Decimal("100")),
+                RequestItemIn(item_id=items["IT-003"].id, qty=Decimal("15")),
+                RequestItemIn(item_id=items["IT-007"].id, qty=Decimal("50")),
+            ],
+        ),
+    )
+    await submit_request(session, principal, second.id, second.version)
+    await approve_request(session, principal, second.id, second.version, "同意")
+    await post_receipt(session, principal, second.id)
+
+    # 把第一单的应付改成逾期：演示"待办中心/应付逾期"要有一条真实数据
+    payable = (
+        await session.execute(select(Payable).where(Payable.source_receipt_id == first_receipt.id))
+    ).scalar_one()
+    payable.due_date = date.today() - timedelta(days=5)
+    payable.remark = "演示数据：已逾期 5 天"
+    await session.commit()
+
+    logger.info("历史单据写入完成（2 单 / 5 条流水 / 2 张应付，其中 1 张逾期）")
+    return {"suppliers": len(_SUPPLIERS), "items": len(_ITEMS), "requests": 2}
 
 
 async def main() -> None:
