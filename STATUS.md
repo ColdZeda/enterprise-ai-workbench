@@ -27,7 +27,8 @@
 新内容进 `phase2.md`。
 
 **远程仓库已建立并推送**：<https://github.com/ColdZeda/enterprise-ai-workbench>（public）。
-**CI 连续五次实跑 success**（run #1–#5，含 93 个测试与迁移升/降/升）。
+**CI 连续八次实跑，最新一次全绿**（run #1–#8）：backend job（ruff / mypy / 迁移升降 / 93 测试）
++ frontend job（pnpm 锁定安装 / vue-tsc / 生产构建）。`phase2` tag 已推。
 
 已完成：
 
