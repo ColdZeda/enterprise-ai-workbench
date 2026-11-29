@@ -3,7 +3,7 @@
 > 让 AI 在真实业务单据上「查得到、算得准、改得动、改错能退」。
 > 不是"给 ERP 加 AI 功能"，是"**给 AI 加业务约束**"。
 
-> 🚧 **状态：结构初始化完成，尚未开工。** 当前进度见 `STATUS.md`。
+> 🚧 **状态：期一（人工业务链）已完成并封口，期二（采购补货 AI）进行中。** 当前进度见 `STATUS.md`。
 
 ## 它解决什么问题
 
@@ -42,6 +42,43 @@ P0 只做一条链，把它做透：
 | 前端 | Vue 3.5 · Vite 6 · Element Plus · Pinia · ECharts |
 | 认证 | PyJWT · httpOnly cookie · CSRF |
 | 部署 | Docker Compose（3 容器：api / pg / nginx） |
+
+## 本地跑起来
+
+```powershell
+# 1) 数据库（需要 Docker Desktop 已启动）
+cd deploy; copy .env.example .env; docker compose up -d db
+
+# 2) 后端
+cd ..\backend; copy .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run python -m app.seed            # 演示数据（含 2 个低库存物料、1 张逾期应付）
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
+接口文档在 <http://127.0.0.1:8000/docs>。
+
+## 推送与镜像
+
+推送需要你自己的 GitHub 凭据，**不要把它写进仓库或聊天**。两种都行：
+
+```powershell
+# A. gh CLI 登录一次，之后 git push 自动带凭据
+gh auth login
+
+# B. 用系统凭据管理器（首次 push 时弹窗输入 PAT，之后自动记住）
+git remote add origin https://github.com/<你的账号>/enterprise-ai-workbench.git
+git push -u origin main
+```
+
+Gitee 镜像（国内访问）：
+
+```powershell
+git remote add gitee https://gitee.com/<你的账号>/enterprise-ai-workbench.git
+git push gitee main
+```
 
 ## 文档
 
