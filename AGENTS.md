@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（93 passed，约 100 秒；`-m "not db"` 不连库） |
+| 测试 | `uv run pytest`（102 passed，约 100 秒；`-m "not db"` 不连库） |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
@@ -95,4 +95,6 @@
 | 8 | 写请求 403 `CSRF_REJECTED` | `changeOrigin` 只改 Host 不改 Origin；换前端端口要同步 `dev_origins`（后端 `config.py`） |
 | 9 | 本地全绿、CI 报 `Cannot find module './data/...'` | 根 `.gitignore` 的 `data/` 忽略**任何层级**的 `data` 目录，会把源码一起吞掉；新建目录别叫 `data`，确需保留就加白名单（见 D-008.8） |
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
+| 11 | 后端数据变了，前端页面还是空的 / 旧的 | 模板 Layout 用 `<keep-alive>` 缓存路由组件，切回来**不会重跑 `onMounted`**；验证数据先 `location.reload()`，或导航到带不同 query 的 URL 强制整页加载 |
+| 12 | 枚举文案显示成原始码（`partially_paid` / `in`） | 状态机枚举**以模型/迁移里的 CHECK 约束为准**，`partial` vs `partially_paid` 这种错一天犯过两次 |
 

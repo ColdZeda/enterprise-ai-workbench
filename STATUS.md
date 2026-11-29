@@ -57,16 +57,16 @@
 
 ## 下一步
 
-**期三已开工：先补人工业务链界面（3-前置），再进 3A。** 清单在 `docs/phases/phase3.md`。
+**期三 3-前置 已全部完成**：建单 → 提交 → 审批 → 收货 → 库存 → 应付 → 付款，整条人在界面上点点点就能走完。
+清单在 `docs/phases/phase3.md`。
 
-已通：采购申请（列表/新建/详情/提交·取消·删除·退回，全部带乐观锁）→ 审批（通过·驳回带意见）
-→ **整单收货 → 库存流水 → 应付自动生成**。这条链现在能在界面上从头点到尾。
+接下来按 plan §7 走，顺序：
 
-待做，按顺序：
-
-1. **付款动作**（写 `fin_payment` + 幂等 + 金额校验）——**要新增后端接口**，需确认后再做
-2. 3A-1（知识库问答）、3A-2（CRM）、3B（销售订单/出库/日报）、3C（工单/合伙人）
-3. 期四：阿里云 2C2G 部署（与 commerce-core / grounded-qa 三选一，先量内存）
+1. **3A-1 知识库**：文档上传/切片/权限/版本恢复/问答/拒答（出口：能问答且能拒答，引用可展开）
+2. 3A-2 CRM（客户/公海/跟进/日报，出口：公海回收定时任务跑通）
+3. 3B 销售订单 + 出库 + 经营日报（应付付款页已在 3-前置 做完）
+4. 3C 工单 + 合伙人 + 风险扫描 + 智能体任务 + 站内消息
+5. 期四：阿里云 2C2G 部署（与 commerce-core / grounded-qa 三选一，先量内存）
 
 ## 已完成（期二 · 前端）
 
@@ -103,15 +103,17 @@
 | 审批 | `src/views/Purchase/Approve.vue` | 默认只列待审批；通过/驳回带意见 |
 | 收货 | `src/views/Inventory/Receipts.vue` | 待收货（已通过未收满）+ 收货单 + 撤销 |
 | 库存 | `src/views/Inventory/Stock.vue` | 物料 + 低于安全线 + 点开看流水 |
-| 应付 | `src/views/Finance/Payables.vue` | 状态筛选 + 未结清/逾期汇总 + 逾期高亮（只读） |
+| 应付 | `src/views/Finance/Payables.vue` | 状态筛选 + 未结清/逾期汇总 + 逾期高亮 + **付款/记录** |
+| 付款 | `app/services/finance.py` + `POST /fin/payables/{id}/payments` | 锁行 + 幂等键 + 超额拒绝；同事务回写应付 |
 | 共用 | `src/views/Purchase/components/` | `RequestsList` / `RequestDetail` / `CreateDialog` |
-| 接口 | `src/api/{purchase,masterdata,inventory,finance}` | **本段没加任何后端接口**，全部调已有 API |
+| 接口 | `src/api/{purchase,masterdata,inventory,finance}` | 前两段只调已有接口；**付款这一段新增了后端接口**（D-010） |
 
-真机验证两条链：
+真机验证三条链：
 - 采购：建单 PR-20261129-0004（35.00）→ 提交（v0→v1）→ 审批通过（v1→v2），意见原文落 `pr_approval`
-- 收货：整单收货生成 RC-20261129-0003 → IT-001 库存 600→700（流水两条可追溯）→ 自动生成应付 35.00（到期 2026-12-29）
+- 收货：整单收货生成 RC-20261129-0003 → IT-001 库存 600→700（流水两条可追溯）→ 自动生成应付 35.00
+- 付款：应付 #2 付 800 → `partially_paid`；再付 1087 → `paid`；同 key 连发三次只入账一次
 
-截图在 `docs/evidence/phase3/`（`approve-flow.png` / `receipts.png` / `stock-flow.png` / `payables.png`）。
+截图在 `docs/evidence/phase3/`（`approve-flow.png` / `receipts.png` / `stock-flow.png` / `payables.png` / `payment-dialog.png`）。
 
 ## 卡点
 
