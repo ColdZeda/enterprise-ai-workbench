@@ -1,0 +1,166 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import type { RouteRecordRaw } from 'vue-router'
+import type { App } from 'vue'
+import { Layout } from '@/utils/routerHelper'
+import { useI18n } from '@/hooks/web/useI18n'
+import { NO_RESET_WHITE_LIST } from '@/constants'
+
+const { t } = useI18n()
+
+export const constantRouterMap: AppRouteRecordRaw[] = [
+  {
+    path: '/',
+    component: Layout,
+    redirect: '/workbench/todo',
+    name: 'Root',
+    meta: {
+      hidden: true
+    }
+  },
+  {
+    path: '/redirect',
+    component: Layout,
+    name: 'RedirectWrap',
+    children: [
+      {
+        path: '/redirect/:path(.*)',
+        name: 'Redirect',
+        component: () => import('@/views/Redirect/Redirect.vue'),
+        meta: {}
+      }
+    ],
+    meta: {
+      hidden: true,
+      noTagsView: true
+    }
+  },
+  {
+    path: '/login',
+    component: () => import('@/views/Login/Login.vue'),
+    name: 'Login',
+    meta: {
+      hidden: true,
+      title: t('router.login'),
+      noTagsView: true
+    }
+  },
+  {
+    path: '/personal',
+    component: Layout,
+    redirect: '/personal/personal-center',
+    name: 'Personal',
+    meta: {
+      title: t('router.personal'),
+      hidden: true,
+      canTo: true
+    },
+    children: [
+      {
+        path: 'personal-center',
+        component: () => import('@/views/Personal/PersonalCenter/PersonalCenter.vue'),
+        name: 'PersonalCenter',
+        meta: {
+          title: t('router.personalCenter'),
+          hidden: true,
+          canTo: true
+        }
+      }
+    ]
+  },
+  {
+    path: '/404',
+    component: () => import('@/views/Error/404.vue'),
+    name: 'NoFind',
+    meta: {
+      hidden: true,
+      title: '404',
+      noTagsView: true
+    }
+  }
+]
+
+/**
+ * 需要登录 + 菜单码才能进的路由。
+ * `meta.menu` 与后端 `app/core/menus.py` 的 Menu 常量一一对应，写错就是进不去。
+ */
+export const asyncRouterMap: AppRouteRecordRaw[] = [
+  {
+    path: '/workbench',
+    component: Layout,
+    redirect: '/workbench/todo',
+    name: 'Workbench',
+    meta: {
+      title: '工作台',
+      icon: 'vi-ant-design:dashboard-filled',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'todo',
+        component: () => import('@/views/Workbench/Index.vue'),
+        name: 'WorkbenchTodo',
+        meta: {
+          title: '待办',
+          icon: 'vi-ant-design:check-square-filled',
+          affix: true,
+          menu: 'workbench:todo'
+        }
+      }
+    ]
+  },
+  {
+    path: '/ai',
+    component: Layout,
+    redirect: '/ai/drafts',
+    name: 'Ai',
+    meta: {
+      title: 'AI 助手',
+      icon: 'vi-carbon:machine-learning-model',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'drafts',
+        component: () => import('@/views/Ai/Drafts.vue'),
+        name: 'AiDrafts',
+        meta: {
+          title: '待审草稿箱',
+          icon: 'vi-ant-design:file-done-outlined',
+          menu: 'purchase:request'
+        }
+      },
+      {
+        path: 'actions',
+        component: () => import('@/views/Ai/Actions.vue'),
+        name: 'AiActions',
+        meta: {
+          title: 'AI 动作记录',
+          icon: 'vi-ant-design:history-outlined',
+          menu: 'workbench:todo'
+        }
+      }
+    ]
+  }
+]
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  strict: true,
+  routes: constantRouterMap as RouteRecordRaw[],
+  scrollBehavior: () => ({ left: 0, top: 0 })
+})
+
+export const resetRouter = (): void => {
+  router.getRoutes().forEach((route) => {
+    const { name } = route
+    if (name && !NO_RESET_WHITE_LIST.includes(name as string)) {
+      router.hasRoute(name) && router.removeRoute(name)
+    }
+  })
+}
+
+export const setupRouter = (app: App<Element>) => {
+  app.use(router)
+}
+
+export default router

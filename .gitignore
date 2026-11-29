@@ -14,13 +14,19 @@ htmlcov/
 # ---- Node ----
 node_modules/
 dist/
+dist-*/
 .vite/
 *.tsbuildinfo
+frontend/stats.html
 
 # ---- 环境与密钥（永不进 Git）----
 .env
 .env.*
 !.env.example
+# 前端的 Vite 环境文件只含公开构建配置，必须进仓库（见 plan-changes D-008.7）
+!frontend/.env.base
+!frontend/.env.pro
+.env.local
 *.key
 *.pem
 secrets/
