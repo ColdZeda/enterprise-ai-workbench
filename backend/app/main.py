@@ -16,6 +16,7 @@ from app import __version__
 from app.api.health import router as health_router
 from app.api.v1 import api_router
 from app.core.config import Settings, get_settings
+from app.core.csrf import CSRFMiddleware
 from app.core.db import dispose_engine
 from app.core.errors import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
@@ -55,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
 
+    # 注意顺序：后 add 的在**外层**。trace_id 要包住 CSRF 的拒绝响应，
+    # 所以 CSRF 先加、trace 后加。
+    app.add_middleware(CSRFMiddleware)
     app.add_middleware(TraceIdMiddleware)
     register_exception_handlers(app)
 

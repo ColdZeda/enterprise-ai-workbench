@@ -6,4 +6,6 @@
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from app.models.org import Department, Enterprise, Role, User
+
+__all__ = ["Department", "Enterprise", "Role", "User"]

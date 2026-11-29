@@ -55,10 +55,39 @@ class Settings(BaseSettings):
     # ---- 业务时区（DB 存 UTC，业务日按此换算）----
     business_timezone: str = "Asia/Shanghai"
 
+    # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
+    dev_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
+
     # ---- 派生属性 ----
     @property
     def is_prod(self) -> bool:
         return self.app_env == "prod"
+
+    @property
+    def cookie_prefix(self) -> str:
+        """prod 用 `__Host-` 前缀：强制 Secure + Path=/ + 无 Domain，浏览器层面防覆盖。"""
+        return "__Host-" if self.is_prod else ""
+
+    @property
+    def access_cookie_name(self) -> str:
+        return f"{self.cookie_prefix}eaw_access"
+
+    @property
+    def refresh_cookie_name(self) -> str:
+        return f"{self.cookie_prefix}eaw_refresh"
+
+    @property
+    def csrf_cookie_name(self) -> str:
+        return f"{self.cookie_prefix}eaw_csrf"
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        """同源始终允许；dev 额外允许前端 dev server。"""
+        if self.is_prod:
+            return []
+        return self.dev_origins
 
     @property
     def cookie_secure(self) -> bool:
