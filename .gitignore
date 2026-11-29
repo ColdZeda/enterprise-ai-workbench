@@ -33,6 +33,9 @@ secrets/
 
 # ---- 数据 ----
 data/
+# 例外：IconPicker 的图标名清单是源码的一部分，不是运行期数据
+!/frontend/src/components/IconPicker/src/data/
+!/frontend/src/components/IconPicker/src/data/**
 *.db
 *.sqlite3
 uploads/

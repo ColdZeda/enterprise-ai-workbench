@@ -93,4 +93,6 @@
 | 6 | Vite dev server 报 `EBUSY ... .index.ts.<rand>.tmpdir` 后进程直接退出 | 编辑器原子写在 `src/` 留临时目录，Windows 上被监听就崩；`vite.config.ts` 的 `server.watch.ignored` 已挡，仍崩就重启 `pnpm dev` |
 | 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/assistant`，**不是** `/inventory`、`/finance` |
 | 8 | 写请求 403 `CSRF_REJECTED` | `changeOrigin` 只改 Host 不改 Origin；换前端端口要同步 `dev_origins`（后端 `config.py`） |
+| 9 | 本地全绿、CI 报 `Cannot find module './data/...'` | 根 `.gitignore` 的 `data/` 忽略**任何层级**的 `data` 目录，会把源码一起吞掉；新建目录别叫 `data`，确需保留就加白名单（见 D-008.8） |
+| 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
 

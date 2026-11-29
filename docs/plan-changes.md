@@ -427,5 +427,14 @@ Vite dev server 在 4000，代理到 8000。`changeOrigin: true` 只改 `Host`�
 这两个文件里**只有公开的构建配置**（接口前缀、是否 mock、标题），必须进仓库，否则别人 clone 下来跑不起来。
 处理：为 `frontend/.env.base`、`frontend/.env.pro` 加例外；`.env.local` 之类仍忽略。
 
+### D-008.8 `data/` 规则会吞掉前端源码里的图标清单
+
+根 `.gitignore` 的 `data/` 本意是后端运行期数据目录，但 git 的规则是**任何层级**名为 `data` 的
+目录都忽略。`src/components/IconPicker/src/data/`（模板用 `icon` 脚本生成的图标名清单，76 KB）
+因此没进仓库——本地文件在、CI 里没有，`vue-tsc` 报 `Cannot find module './data/icons.ep'`。
+
+这个坑很隐蔽：本地全绿，只有 CI（干净克隆）才炸。处理：给这一个目录加白名单，
+并把"新建目录别叫 data"写进 `AGENTS.md` §5。
+
 ---
 
