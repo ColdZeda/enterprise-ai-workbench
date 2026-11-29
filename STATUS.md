@@ -57,11 +57,16 @@
 
 ## 下一步
 
-期二剩余工作已清零，下一步是**期三：业务补全 + 部署**。
+**期三已开工：先补人工业务链界面（3-前置），再进 3A。** 清单在 `docs/phases/phase3.md`。
 
-1. 先封口 `phase2.md` 并打 tag `phase2`（等 GitHub 网络恢复能 push 后一起推）
-2. 期三第一批页面：采购申请列表 / 审批页 / 收货 / 库存流水 / 应付
-3. 期四：阿里云 2C2G 部署（与 commerce-core 二选一，先量内存）
+已通：采购申请列表 / 新建表单 / 详情抽屉 / 提交·取消·删除·退回（全部带乐观锁）/ 审批页（通过·驳回带意见）。
+
+待做，按顺序：
+
+1. 收货页（整单收货 + 撤销收货三条件）
+2. 库存页（物料列表 + 低于安全线 + 流水）
+3. 应付与付款页（含付款幂等）
+4. 之后才是 plan §7 的 3A-1（知识库）、3A-2（CRM）、3B（销售订单）、3C（工单/合伙人）
 
 ## 已完成（期二 · 前端）
 
@@ -90,9 +95,21 @@
 | 编排 | `app/services/assistant.py` | 取数 → 结束事务 → 调模型 → 新事务落账 |
 | 接口 | `/assistant/{ask,actions,scenes,drafts}` | 93 个测试 |
 
+## 已完成（期三 · 3-前置 第一段）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 采购申请 | `src/views/Purchase/Requests.vue` | 列表 + 新建表单 + 详情抽屉 |
+| 审批 | `src/views/Purchase/Approve.vue` | 默认只列待审批；通过/驳回带意见 |
+| 共用 | `src/views/Purchase/components/` | `RequestsList` / `RequestDetail` / `CreateDialog` |
+| 接口 | `src/api/purchase`、`src/api/masterdata` | 全部走已有后端接口，本段**没加任何后端接口** |
+
+真机验证：建单 PR-20261129-0004（35.00）→ 提交（v0→v1）→ 审批通过（v1→v2），
+审批意见原文落 `pr_approval`；截图 `docs/evidence/phase3/approve-flow.png`。
+
 ## 卡点
 
-无。远程仓库、CI、备份演练都已闭环。
+无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
 
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
@@ -121,5 +138,5 @@
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
 | 测试 | `uv run pytest`（93 条，约 100 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
-| 提交 | 最新 `988743e`；`main` 与 origin 同步 |
-| 已知坑 | 见 `AGENTS.md` §5（5 条，都踩过） |
+| 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
+| 已知坑 | 见 `AGENTS.md` §5（10 条，都踩过） |
