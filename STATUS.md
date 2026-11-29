@@ -1,59 +1,67 @@
 # STATUS
 
-> 更新于 2026-11-29。滚动覆盖，不追加历史。目标：10 秒读完。
+> 更新于 2026-11-30。滚动覆盖，不追加历史。目标：10 秒读完。
 
 ## 接手清单（上下文压缩后从这里开始）
 
-1. 读 `AGENTS.md`（红线 + §5 环境陷阱）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase2.md`
-2. **期二已全部完成（含前端）**。下一步是期三：业务页面（采购申请/审批/收货/库存/应付）
+1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase3.md`
+2. **期二封口，期三的「3-前置」也全部完成**（人工业务链界面：建单→提交→审批→收货→库存→应付→付款）。
+   下一步是 plan §7 的 **3A-1 知识库**：先把技术方案定下来（切片粒度 / 向量模型走远程还是本地 / 拒答阈值），再动手写
 3. 动手前先跑一遍确认环境没坏：
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 93 passed，约 100 秒
+   uv run pytest                                  # 全量 102 passed，约 100 秒
    ```
 4. 起两个服务（开发时要两个终端）：
    ```powershell
    cd repo\backend;  uv run uvicorn app.main:app --port 8000
    cd repo\frontend; pnpm install; pnpm dev       # http://127.0.0.1:4000，/api 代理到 8000
    ```
-   前端 `cd repo\frontend; pnpm ts:check` 与 `pnpm build` 是提交前必过的两道
+   提交前必过四道：`pnpm ts:check` · `pnpm build` · `uv run ruff check` · `uv run mypy app`
+5. 推代码记得**两个远端都推**（`origin` + `gitee`），见 AGENTS §4
 
 ## 现在在哪
 
-**期一已封口（2026-11-29）。期二全部完成，含前端。**
+**期一 封口 · 期二 封口 · 期三的「3-前置」完成。** 现在停在期三 3A 的门口。
 
-`docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练），文件已标记封口，不再追加；
-新内容进 `phase2.md`。
+- `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
+- `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
+- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾，3A-1 / 3A-2 / 3B / 3C 未开始
 
-**远程仓库已建立并推送**：<https://github.com/ColdZeda/enterprise-ai-workbench>（public）。
-**CI 连续八次实跑，最新一次全绿**（run #1–#8）：backend job（ruff / mypy / 迁移升降 / 93 测试）
-+ frontend job（pnpm 锁定安装 / vue-tsc / 生产构建）。`phase2` tag 已推。
+**两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
++ <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **102 测试**）
++ frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
 
 - **工程基线**：PG 16.16 + pgvector 0.8.7（`eaw-db`）；FastAPI 0.165 + SQLAlchemy 2.0.58 异步
   + Alembic 1.20；配置分层、信封、全局异常、trace_id、日志脱敏；迁移升降真回滚；
-  ruff / mypy strict / pytest / CI workflow
+  ruff / mypy strict / pytest / CI 双 job
 - **认证与权限**：PyJWT（单算法 + 6 claim 强制）+ httpOnly cookie + CSRF 三道 + `token_version`
   会话撤销 + 登录限流；组织四表；菜单码 `require_menu()`；数据范围 `apply_scope()` / `ensure_visible()`
-- **采购链**：12 张表；申请→审批→整单收货→库存→应付；撤销收货三条件；
-  `fin_payment` 空表提前建（撤销判定要用）
+- **采购链（后端 + 界面）**：12 张表；申请→审批→整单收货→库存→应付→付款；撤销收货三条件；
+  付款幂等（唯一约束兜底 + 超额拒绝 + 行锁串行化）
 - **AI 层**：网关（4 条降级路径）+ 6 个工具（4 read + 2 draft，无 write）+ `ai_action` 台账
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
-- **前端**：`vue-element-plus-admin` v2.10.0 快照（锁 commit `a65b3f5`）+ 登录页 + 待办工作台
-  + 待审草稿箱（依据/diff/确认/驳回）+ AI 动作台账 + 全局助手浮层（无 key 切建议卡 + 表单）
-- **17 张表、93 个测试全绿**，ruff / mypy strict（65 文件）干净；前端 `ts:check` 与 `build` 通过
+- **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
+  采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
+- **17 张表、102 个测试全绿**，ruff / mypy strict（67 文件）干净；前端 `ts:check` 与 `build` 通过
 
-真机验证过的动线（截图在 `docs/evidence/phase2/`）：
-**无 key 问答 → 建议卡 → 表单 → 草稿 #1（2150.00）→ 确认 → PR-20261129-0004**，
-以及低权限账号 `sales01` 登录后菜单自动收敛到 1 项、浮层不再给建单按钮。
+真机验证过的两条主线（截图在 `docs/evidence/`）：
+
+1. **AI 线**：无 key 问答 → 建议卡 → 表单 → 草稿（2150.00）→ 确认 → 采购申请
+2. **人工线**：建单 PR-20261129-0004（35.00）→ 提交 → 审批 → 整单收货 RC-…-0003 →
+   IT-001 库存 600→700 → 应付 35.00 → 付款 800 + 1087 → 付清
+
+低权限也验过：`sales01` 只有 `workbench:todo`，菜单收敛到 1 项、建单/审批/付款按钮全部不出现。
 
 未做（登记在 `docs/candidates.md`，不是承诺）：
 
-- 采购申请 / 审批 / 收货 / 库存 / 应付的**列表与表单页面**——期三的事
 - 组织管理页面（部门/角色/员工），后端接口早已就绪
-- Gitee 镜像仓库（要用户先建仓）
+- 3A–3C 全部内容（知识库 / CRM / 销售订单 / 工单 / 合伙人 / 站内消息）
+- 期四部署（阿里云 2C2G，与 commerce-core / grounded-qa 三选一）
 
 ## 下一步
 
@@ -93,7 +101,7 @@
 | 台账 | `app/ai/ledger.py` | `ai_action` 唯一写入点；`jsonable()` 洗 JSONB |
 | 草稿 | `app/services/draft.py` | payload + snapshot + version；diff / basis / stale |
 | 编排 | `app/services/assistant.py` | 取数 → 结束事务 → 调模型 → 新事务落账 |
-| 接口 | `/assistant/{ask,actions,scenes,drafts}` | 93 个测试 |
+| 接口 | `/assistant/{ask,actions,scenes,drafts}` | 期二结束时 93 个测试 |
 
 ## 已完成（期三 · 3-前置）
 
@@ -127,7 +135,7 @@
 | 数据库 | **PostgreSQL 16 + pgvector，唯一存储，无 SQLite** |
 | 前端 | Vue 3.5 + Vite 6 + Element Plus 2.9，起点 **vue-element-plus-admin v2.10.0（锁 commit）** |
 | 认证 | PyJWT + httpOnly cookie + CSRF + 会话撤销；撤销粒度 = **该用户全部设备**（单设备要新表，未做） |
-| P0 范围 | **采购链**：申请 → 单级审批 → 整单收货 → 库存 → 应付 |
+| P0 范围 | **采购链**：申请 → 单级审批 → 整单收货 → 库存 → 应付 → 付款（幂等） |
 | 库存 | `stock_num` 余额 + 流水 `before/after`，`qty` 恒正、方向由 `type` 定 |
 | 纠错 | 未付款整单撤销（三条件 + 反向流水 + 应付 void）；已付款走贷记 |
 | 收货唯一性 | **部分唯一索引** `WHERE status='posted'`（v1.1 修正，见 D-005.1） |
@@ -145,6 +153,6 @@
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（93 条，约 100 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**102 条**，约 100 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
-| 已知坑 | 见 `AGENTS.md` §5（10 条，都踩过） |
+| 已知坑 | `AGENTS.md` §5（环境 12 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
