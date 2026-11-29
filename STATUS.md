@@ -5,19 +5,23 @@
 ## 接手清单（上下文压缩后从这里开始）
 
 1. 读 `AGENTS.md`（红线 + §5 环境陷阱）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase2.md`
-2. **下一步只有一件：初始化前端**。后端 API 全部可用，`/docs` 可直接看
+2. **期二已全部完成（含前端）**。下一步是期三：业务页面（采购申请/审批/收货/库存/应付）
 3. 动手前先跑一遍确认环境没坏：
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
    uv run pytest                                  # 全量 93 passed，约 100 秒
    ```
-4. 前端第一条命令：`git ls-remote --tags` 找 `vue-element-plus-admin` 的 **v2.10.0 对应 commit**，
-   **锁 commit 不要跟 main**（main 已跳到 3.1.0 新栈，与本项目锁定的 Vue 3.5 / Vite 6 不一致）
+4. 起两个服务（开发时要两个终端）：
+   ```powershell
+   cd repo\backend;  uv run uvicorn app.main:app --port 8000
+   cd repo\frontend; pnpm install; pnpm dev       # http://127.0.0.1:4000，/api 代理到 8000
+   ```
+   前端 `cd repo\frontend; pnpm ts:check` 与 `pnpm build` 是提交前必过的两道
 
 ## 现在在哪
 
-**期一已封口（2026-11-29）。期二后端部分已完成：网关、6 个工具、台账、问答、草稿与确认协议。**
+**期一已封口（2026-11-29）。期二全部完成，含前端。**
 
 `docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练），文件已标记封口，不再追加；
 新内容进 `phase2.md`。
@@ -36,23 +40,40 @@
   `fin_payment` 空表提前建（撤销判定要用）
 - **AI 层**：网关（4 条降级路径）+ 6 个工具（4 read + 2 draft，无 write）+ `ai_action` 台账
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
-- **17 张表、93 个测试全绿**，ruff / mypy strict（65 文件）干净
+- **前端**：`vue-element-plus-admin` v2.10.0 快照（锁 commit `a65b3f5`）+ 登录页 + 待办工作台
+  + 待审草稿箱（依据/diff/确认/驳回）+ AI 动作台账 + 全局助手浮层（无 key 切建议卡 + 表单）
+- **17 张表、93 个测试全绿**，ruff / mypy strict（65 文件）干净；前端 `ts:check` 与 `build` 通过
 
-未做：
+真机验证过的动线（截图在 `docs/evidence/phase2/`）：
+**无 key 问答 → 建议卡 → 表单 → 草稿 #1（2150.00）→ 确认 → PR-20261129-0004**，
+以及低权限账号 `sales01` 登录后菜单自动收敛到 1 项、浮层不再给建单按钮。
 
-- **前端一行没有**（`frontend/` 只有占位 README）——这是期二唯一剩的部分
-- 期二门槛还差一条：「无 key 时浮层切成建议卡 + 表单，演示动线不变」，后端动线已通，
-  要等界面做完才成立
+未做（登记在 `docs/candidates.md`，不是承诺）：
+
+- 采购申请 / 审批 / 收货 / 库存 / 应付的**列表与表单页面**——期三的事
+- 组织管理页面（部门/角色/员工），后端接口早已就绪
+- Gitee 镜像仓库（要用户先建仓）
 
 ## 下一步
 
-期二最后一段（前端），顺序：
+期二剩余工作已清零，下一步是**期三：业务补全 + 部署**。
 
-1. `vue-element-plus-admin` **v2.10.0 锁 commit** 起项目（不跟 main，main 已跳到 3.1.0 新栈）
-2. 登录页（httpOnly cookie + CSRF 双重提交的对接）
-3. 待审草稿箱（列表 + 依据展开 + 字段级 diff + 确认/驳回）
-4. AI 动作详情页（工具链 + 参数 + token/耗时）
-5. 全局助手浮层；无 key 时切成「建议卡 + 表单」
+1. 先封口 `phase2.md` 并打 tag `phase2`（等 GitHub 网络恢复能 push 后一起推）
+2. 期三第一批页面：采购申请列表 / 审批页 / 收货 / 库存流水 / 应付
+3. 期四：阿里云 2C2G 部署（与 commerce-core 二选一，先量内存）
+
+## 已完成（期二 · 前端）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 模板基线 | `frontend/` | v2.10.0 锁 commit；删 mock 与演示页；保留布局/标签页/i18n/主题 |
+| 请求层 | `src/axios/` | cookie 鉴权（无 Authorization 头）+ CSRF 双重提交 + 信封 `code:"OK"` |
+| 菜单 → 路由 | `src/utils/menuRoute.ts` | `meta.menu` 菜单码过滤；前端不认角色名 |
+| 登录 | `src/views/Login/Login.vue` | 只记账号不记口令；登录后按 `menu_codes` 建路由 |
+| 工作台 | `src/views/Workbench/Index.vue` | 四个统计卡按权限逐个请求；最近 AI 动作 |
+| 草稿箱 | `src/views/Ai/Drafts.vue` | 依据 + 字段级 diff + 幂等确认 + 驳回；错误分支可读 |
+| 台账页 | `src/views/Ai/Actions.vue` | 展开看 args/result；降级原因单独标注 |
+| 助手浮层 | `src/components/Assistant/index.vue` | 挂在 Layout 上；degraded 时切建议卡 + 表单 |
 
 ## 已完成（期二 · 后端）
 

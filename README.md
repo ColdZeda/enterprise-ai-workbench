@@ -50,14 +50,17 @@ P0 只做一条链，把它做透：
 
 **AI 没有任何写权限**：无 `write` 档、无删除、无审批。审批、收货、付款只能由人工 API 执行。
 
+界面上这条链是可见的：全局助手浮层 → 问一句 → 若模型不可用自动切成**建议卡 + 表单** →
+生成草稿 → 待审草稿箱看依据与字段级 diff → 人点确认 → 变成采购申请（仍需人工提交审批）。
+
 ## 技术栈
 
 | 层 | 选型 |
 |---|---|
 | 后端 | Python 3.12 · FastAPI · SQLAlchemy 2.0（异步）· Alembic |
 | 数据库 | PostgreSQL 16 · pgvector |
-| 前端 | Vue 3.5 · Vite 6 · Element Plus · Pinia · ECharts |
-| 认证 | PyJWT · httpOnly cookie · CSRF |
+| 前端 | Vue 3.5 · Vite 6 · Element Plus · Pinia · ECharts（模板基线 `vue-element-plus-admin` v2.10.0） |
+| 认证 | PyJWT · httpOnly cookie · CSRF 双重提交 |
 | 部署 | Docker Compose（3 容器：api / pg / nginx） |
 
 ## 本地跑起来
@@ -72,10 +75,18 @@ uv sync
 uv run alembic upgrade head
 uv run python -m app.seed            # 演示数据（含 2 个低库存物料、1 张逾期应付）
 uv run uvicorn app.main:app --reload --port 8000
+
+# 3) 前端（另开一个终端）
+cd ..\frontend
+pnpm install
+pnpm dev                             # http://127.0.0.1:4000 ，/api 已代理到 8000
 ```
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
-接口文档在 <http://127.0.0.1:8000/docs>。
+接口文档在 <http://127.0.0.1:8000/docs>，前端在 <http://127.0.0.1:4000>。
+
+> 想验证「无 key 也能走完」：不配 `EAW_LLM_BASE_URL` / `EAW_LLM_API_KEY` 就是那个状态，
+> 助手会标注 `规则降级·no_endpoint`，并按建议卡的路子继续。
 
 ## 推送与镜像
 

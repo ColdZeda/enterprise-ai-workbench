@@ -68,8 +68,15 @@ class Settings(BaseSettings):
     ai_run_timeout_seconds: int = Field(default=30, ge=5, le=300)
 
     # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
+    # 5173 是 Vite 默认端口，4000 是本项目前端实际端口
+    # （改端口必须同步这里，见 plan-changes D-008.4）
     dev_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:4000",
+            "http://127.0.0.1:4000",
+        ]
     )
 
     # ---- 派生属性 ----

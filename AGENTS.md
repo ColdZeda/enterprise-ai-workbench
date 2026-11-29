@@ -69,13 +69,17 @@
 | Git 仓库 | `repo\`；远程 <https://github.com/ColdZeda/enterprise-ai-workbench>（public，`main`） |
 | 远程推送 | 凭据在 Windows 凭据管理器里，`git push` 直接可用（**不要把 token 写进仓库或聊天**） |
 | CI | `.github/workflows/ci.yml`；GitHub Actions，含 `pgvector/pgvector:pg16` service 容器 |
-| Node | 24 LTS（`engines.node` / CI / Dockerfile 三处同版本）；**前端尚未初始化** |
+| Node | 24 LTS（`node -v` = v24.x）；包管理器 **pnpm 9.15.9**（`packageManager` 里锁 9.15.3） |
+| 前端 | `frontend\`；模板 `vue-element-plus-admin` **v2.10.0 / commit `a65b3f5`**（**锁 commit，不跟 main**，main 已跳到 3.1.0 新栈）。`pnpm dev` → 4000，`/api` 代理到 8000 |
+| 前端校验 | `pnpm ts:check`（vue-tsc）与 `pnpm build`；ESLint 由 vite 插件跑，只警告不拦构建 |
 | Python | 3.12，由 uv 托管（`uv python install 3.12`）。**PATH 上的 `python` 是 3.13，别用它跑本项目** |
-| 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn` |
+| 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
 | 测试 | `uv run pytest`（93 passed，约 100 秒；`-m "not db"` 不连库） |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
+
+演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
 
 ## §5 环境陷阱（都踩过，别再踩）
 
@@ -86,3 +90,7 @@
 | 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 16 张表 |
 | 4 | PowerShell 发中文 JSON body 变 ANSI 乱码 | 冒烟脚本用 Python + httpx（放 `backend/.scratch/`），不用 PowerShell |
 | 5 | `Decimal` 直接进 JSONB 会炸 | 台账写入前过 `ai/ledger.jsonable()` |
+| 6 | Vite dev server 报 `EBUSY ... .index.ts.<rand>.tmpdir` 后进程直接退出 | 编辑器原子写在 `src/` 留临时目录，Windows 上被监听就崩；`vite.config.ts` 的 `server.watch.ignored` 已挡，仍崩就重启 `pnpm dev` |
+| 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/assistant`，**不是** `/inventory`、`/finance` |
+| 8 | 写请求 403 `CSRF_REJECTED` | `changeOrigin` 只改 Host 不改 Origin；换前端端口要同步 `dev_origins`（后端 `config.py`） |
+

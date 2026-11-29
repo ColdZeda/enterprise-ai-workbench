@@ -51,10 +51,10 @@
 - [x] 生成的 PR 带唯一 `source_draft_id`
 
 ### 界面
-- [ ] 待审草稿箱
-- [ ] AI 动作详情（工具链 + diff + 依据）
-- [ ] 全局助手浮层
-- [ ] 无 key 时浮层切成「建议卡 + 表单」，**演示动线不变**
+- [x] 待审草稿箱
+- [x] AI 动作详情（工具链 + diff + 依据）
+- [x] 全局助手浮层
+- [x] 无 key 时浮层切成「建议卡 + 表单」，**演示动线不变**
 
 ## 门槛（全部满足才算完成）
 
@@ -64,11 +64,12 @@
 - [x] 版本冲突返回 409，不静默覆盖
 - [x] 依据变化（库存/价格被改）后确认被拒，标记 `stale`
 - [x] 低权限用户请求建单被拒，且记入 `ai_action`
-- [ ] 无 key（删掉配置）仍能走完：建议卡 → 生成草稿 → 人审 → 落库
+- [x] 无 key（删掉配置）仍能走完：建议卡 → 生成草稿 → 人审 → 落库
 - [x] 有测试证明 LLM 调用发生在事务之外
 
-> 最后一条只差前端那一环：**后端动线已通**（无 key 时 `suggest → confirm` 全程不依赖模型），
-> 但 plan 要求的是"浮层切成建议卡 + 表单"，那要等界面做完才算数。
+> 最后两条都已闭环。界面做完后，「无 key」不再只是后端能跑通：浮层在
+> `degraded=true` 时自动切成建议卡，卡片上的按钮直接打开补货表单，
+> 填编码 + 数量 → `suggest` → 草稿箱 → 确认 → 真单据。全程不碰模型。
 
 ## 证据
 
@@ -122,3 +123,33 @@
    → 台账写入前统一 `jsonable()` 洗一遍。
 2. **`Mapped[dict[str, object]]` 让 mypy 把 payload 推成 `object`**，后续迭代全报错。
    → 改 `dict[str, Any]`，只改类型标注、不动 DDL。
+
+### 2026-11-29 · 前端（界面四件）
+
+模板：`vue-element-plus-admin` **v2.10.0 / commit `a65b3f5`**，一次性拷入 `frontend/`（不带 `.git`），
+删掉 mock 与全部演示页，保留布局、标签页、i18n、主题、组件库。理由见 `plan-changes.md` D-008。
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 类型 | `pnpm ts:check`（vue-tsc） | 通过，无 error |
+| 构建 | `pnpm build`（`--mode pro`） | 成功产出 `dist/` |
+| 登录 | 真实浏览器点 `admin` + 口令 | 302 到 `/workbench/todo`；令牌只在 httpOnly cookie（`document.cookie` 只有 `eaw_csrf`） |
+| CSRF | 写请求 | 从 `eaw_csrf` cookie 自动带 `X-CSRF-Token`；后端 `dev_origins` 补 4000 后不再 403（D-008.4） |
+| 工作台 | 打开 `/workbench/todo` | 低库存 **2**（IT-002 90/100、IT-003 45/50）、逾期应付 **1**、待审草稿 0、待审批 0 |
+| 无 key 问答 | 浮层问「IT-002 库存还有多少」 | 回复带真实库存 90，标注 `规则降级·no_endpoint`，工具 chip `query_stock`，台账 `#1` |
+| **建议卡** | 浮层自动切换 | 出现「模型不可用，改用建议卡」+「用建议卡建草稿」按钮（截图 `docs/evidence/phase2/assistant-degraded.png`） |
+| 表单 | 点按钮 → 预填 `IT-002` × 10 → 生成草稿 | 草稿 #1，金额 **2150.00**，说明"还要去草稿箱确认" |
+| 草稿箱 | `/ai/drafts` 查看 | 依据 3 条（stock / price / supplier，各自带 `md_item#2`、`md_supplier#1` 这类可回溯 ref）、明细 1 行、v0、过期时间 |
+| 确认 | 弹窗二次确认 → 确认落库 | 生成 **PR-20261129-0004**（`draft` 状态），金额 2150.00，页面出现绿色回执（截图 `draft-detail.png`） |
+| 台账页 | `/ai/actions` | 2 条：`query_stock`(read/rule/no_endpoint)、`draft_purchase_request`(draft/succeeded)，可展开看参数与结果（截图 `actions-ledger.png`） |
+| 低权限 | 换 `sales01` 登录 | 菜单只剩「工作台 / 待办」+「AI 助手」；**待审草稿箱消失**；工作台只剩"最近 AI 动作"卡；浮层不再给建单按钮，改说"你当前的菜单权限下没有任何可用工具" |
+| 退出 | 头像 → 退出系统 | 调用 `/auth/logout`（撤销会话）→ 回登录页 |
+
+施工中发现并处理的问题（记入 `plan-changes.md` D-008）：
+
+1. **模板的成功码是数字 `0`，后端信封是字符串 `"OK"`** → 不改的话所有成功响应都走失败分支。
+2. **`changeOrigin: true` 不改 `Origin`** → 代理后写请求仍被 CSRF 中间件按来源拒绝，补 `dev_origins`。
+3. **后端路由前缀是 `/inv`、`/fin`、`/md`**，不是 `/inventory`、`/finance` → 工作台三个卡片一开始全空（404 被静默 catch）。
+4. **数据范围常量是 3/2/1（全企业/本部门/本人）**，我按 0/1/2 写，页面显示"未知范围"。
+5. **pinia 多个 persist 条目用同一个 key 会互相覆盖** → 只留一条 `pick`。
+6. **编辑器原子写在 `src/` 下留 `.xxx.tmpdir/`，Windows 上 Vite 监听会 `EBUSY` 崩进程** → `server.watch.ignored` 挡住。

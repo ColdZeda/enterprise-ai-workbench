@@ -371,3 +371,61 @@ PowerShell 5.1 的 `Invoke-WebRequest -Body <string>` 会按 ANSI 编码发出�
 
 ---
 
+## D-008 前端落地时的实现级决定（2026-11-29）
+
+### D-008.1 模板锁 v2.10.0 的 commit，不跟 main
+
+`vue-element-plus-admin` 的 main 已经跳到 3.1.0 新栈（Vue 3.6 / Vite 7 / Element Plus 3 路线），
+与本项目锁定的 Vue 3.5 / Vite 6 / Element Plus 2.9.2 不一致。因此按
+`git ls-remote --tags` 找到的 **v2.10.0 = `a65b3f5a4556044a84a3fcdd8036d995b627d065`** 取快照，
+一次性拷入 `frontend/`（不带 `.git`），此后**它就是本项目源码**，与模板仓库再无关系。
+
+删掉的：`mock/`（改成真后端）、`plop`/`scripts`/`.husky`/`.github`（与本项目无关的脚手架）、
+模板演示页（`Components`/`Example`/`Function`/`Guide`/`Level`/`hooks`/`Dashboard`/`Authorization`）。
+留的：`layout`（含四种布局与标签页）、`store`、`utils/routerHelper`、`components`（Form/Table/Icon…）、
+i18n 与主题。理由：这些是"观感不同但工程套路一致"的复用面，重写一遍没有额外价值。
+
+### D-008.2 请求层改造：不再有 Authorization 头
+
+模板把 token 放 localStorage、每个请求加 `Authorization` 头。本项目登录态只在 httpOnly cookie 里，
+所以 `src/axios/index.ts` 不再注入令牌，`axios.create({ withCredentials: true })` 带 cookie。
+
+**CSRF 双重提交**在前端只需一步：写请求从 `eaw_csrf` cookie（唯一 JS 可读的 cookie）取值，
+放进 `X-CSRF-Token` 头。cookie 名与头名在 `src/constants/index.ts` 里与后端
+`core/config.py` / `core/csrf.py` 对齐，改一边必须改另一边。
+
+顺带把 `SUCCESS_CODE` 从 `0` 改成 `'OK'`：后端信封的 `code` 是字符串（`core/responses.py`），
+模板这一处写死的是数字，不改的话所有成功响应都会走"失败"分支。
+
+### D-008.3 路由准入用菜单码，不用角色名
+
+后端只下发扁平的 `menu_codes`（`core/menus.py` 的 10 个码），不返回路由树。新增
+`src/utils/menuRoute.ts`：路由上带 `meta.menu` 就必须持有该码，父级只要有存活子级就留下。
+前端**不出现任何角色名判断**——角色 → 权限的映射只发生在后端。
+
+### D-008.4 `dev_origins` 增加 4000 端口
+
+Vite dev server 在 4000，代理到 8000。`changeOrigin: true` 只改 `Host`，**不改 `Origin`**，
+所以后端收到的 `Origin` 仍是 `http://localhost:4000`，而 `CSRFMiddleware` 的 Origin 白名单里只有
+5173 → 所有写请求 403。处理：`dev_origins` 默认值补上 4000（localhost 与 127.0.0.1 各一条）。
+仅 dev 生效，prod 同源用不到。
+
+### D-008.5 口令永不进 localStorage
+
+模板的"记住我"会把用户名+口令一起持久化。改为只记账号：登录页只把 `username` 写进 store，
+`password` 用完即弃。口令本来就只该在内存里活一次提交的时间。
+
+### D-008.6 幂等键由前端生成，不持久化
+
+`confirm` 的 `idempotency_key` 用 `crypto.randomUUID()` 现场生成。它不需要跨刷新一致：
+真正的幂等底座是"草稿状态 + `pr_request.source_draft_id` 部分唯一索引"（D-007.1）。
+持久化它反而会制造"重放旧键"的错觉。
+
+### D-008.7 前端 env 文件进 Git
+
+根 `.gitignore` 的 `.env.*` 规则是为后端 `.env` 设计的，会连 Vite 的 `.env.base` / `.env.pro` 一起忽略。
+这两个文件里**只有公开的构建配置**（接口前缀、是否 mock、标题），必须进仓库，否则别人 clone 下来跑不起来。
+处理：为 `frontend/.env.base`、`frontend/.env.pro` 加例外；`.env.local` 之类仍忽略。
+
+---
+
