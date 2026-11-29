@@ -1,8 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn, ElTag } from 'element-plus'
+import {
+  ElButton,
+  ElDialog,
+  ElDrawer,
+  ElEmpty,
+  ElInput,
+  ElInputNumber,
+  ElMessage,
+  ElPagination,
+  ElTable,
+  ElTableColumn,
+  ElTag
+} from 'element-plus'
 import dayjs from 'dayjs'
-import { listPayablesApi, PAYABLE_STATUS_LABEL, type PayableInfo } from '@/api/finance'
+import {
+  listPayablesApi,
+  listPaymentsApi,
+  payPayableApi,
+  PAYABLE_STATUS_LABEL,
+  type PayableInfo,
+  type PaymentInfo
+} from '@/api/finance'
 import { listSuppliersApi, type SupplierInfo } from '@/api/masterdata'
 
 const loading = ref(false)
@@ -13,9 +32,19 @@ const total = ref(0)
 const statusFilter = ref('')
 const supplierMap = ref<Record<number, SupplierInfo>>({})
 
+const payVisible = ref(false)
+const paying = ref(false)
+const current = ref<PayableInfo>()
+const payAmount = ref<number>(0)
+const payRemark = ref('')
+
+const recordVisible = ref(false)
+const records = ref<PaymentInfo[]>([])
+const recordLoading = ref(false)
+
 const STATUS_TYPE: Record<string, string> = {
   unpaid: 'warning',
-  partial: 'warning',
+  partially_paid: 'warning',
   paid: 'success',
   void: 'info'
 }
@@ -39,6 +68,8 @@ const summary = computed(() => {
 
 const money = (value: unknown) => Number(value ?? 0).toFixed(2)
 const supplierName = (id: number) => supplierMap.value[id]?.name ?? `#${id}`
+const canPay = (row: PayableInfo) =>
+  row.status !== 'paid' && row.status !== 'void' && outstanding(row) > 0.0001
 
 const load = async () => {
   loading.value = true
@@ -68,6 +99,61 @@ const switchStatus = async (value: string) => {
   page.value = 1
   await load()
 }
+
+const openPay = (row: PayableInfo) => {
+  current.value = row
+  payAmount.value = Number(outstanding(row).toFixed(2))
+  payRemark.value = ''
+  payVisible.value = true
+}
+
+const newIdempotencyKey = (): string => {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `pay-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+const submitPay = async () => {
+  if (!current.value) return
+  if (!payAmount.value || payAmount.value <= 0) {
+    ElMessage.warning('付款金额必须大于 0')
+    return
+  }
+
+  paying.value = true
+  try {
+    const res = await payPayableApi(current.value.id, {
+      amount: payAmount.value,
+      idempotency_key: newIdempotencyKey(),
+      remark: payRemark.value.trim() || undefined
+    })
+    const data = res.data
+    if (data.replayed) {
+      ElMessage.info('这笔已经入账过（幂等键命中），没有重复扣款')
+    } else {
+      ElMessage.success(
+        `已付 ${money(data.payment.amount)}，未付余额 ${money(data.outstanding)}（${
+          PAYABLE_STATUS_LABEL[data.payable_status] ?? data.payable_status
+        }）`
+      )
+    }
+    payVisible.value = false
+    await load()
+  } finally {
+    paying.value = false
+  }
+}
+
+const openRecords = async (row: PayableInfo) => {
+  current.value = row
+  recordVisible.value = true
+  recordLoading.value = true
+  try {
+    const res = await listPaymentsApi(row.id)
+    records.value = res.data ?? []
+  } finally {
+    recordLoading.value = false
+  }
+}
 </script>
 
 <template>
@@ -78,7 +164,7 @@ const switchStatus = async (value: string) => {
           v-for="item in [
             { key: '', label: '全部' },
             { key: 'unpaid', label: '未付' },
-            { key: 'partial', label: '部分付款' },
+            { key: 'partially_paid', label: '部分付款' },
             { key: 'paid', label: '已付清' },
             { key: 'void', label: '已作废' }
           ]"
@@ -91,8 +177,8 @@ const switchStatus = async (value: string) => {
         </ElButton>
       </div>
       <span class="pay__tip">
-        应付由收货自动产生，到期日 = 收货日 + 供应商账期。付款动作要写入
-        `fin_payment`（幂等），本期还没做。
+        应付由收货自动产生，到期日 = 收货日 + 供应商账期。付款可多次，付满自动结清；
+        每次提交都带幂等键，连点只入账一次。
       </span>
     </div>
 
@@ -117,32 +203,42 @@ const switchStatus = async (value: string) => {
 
     <ElTable v-loading="loading" :data="rows" size="default" border>
       <ElTableColumn prop="id" label="#" width="70" />
-      <ElTableColumn label="供应商" min-width="160">
+      <ElTableColumn label="供应商" min-width="150">
         <template #default="{ row }">{{ supplierName(row.supplier_id) }}</template>
       </ElTableColumn>
-      <ElTableColumn label="来源收货单" width="120">
+      <ElTableColumn label="来源收货单" width="110">
         <template #default="{ row }">#{{ row.source_receipt_id }}</template>
       </ElTableColumn>
-      <ElTableColumn label="应付金额" width="120" align="right">
+      <ElTableColumn label="应付金额" width="110" align="right">
         <template #default="{ row }">{{ money(row.amount) }}</template>
       </ElTableColumn>
-      <ElTableColumn label="已付" width="110" align="right">
+      <ElTableColumn label="已付" width="100" align="right">
         <template #default="{ row }">{{ money(row.paid_amount) }}</template>
       </ElTableColumn>
-      <ElTableColumn label="未付" width="110" align="right">
-        <template #default="{ row }">{{ money(outstanding(row)) }}</template>
+      <ElTableColumn label="未付" width="100" align="right">
+        <template #default="{ row }">
+          <b>{{ money(outstanding(row)) }}</b>
+        </template>
       </ElTableColumn>
-      <ElTableColumn label="到期日" width="130">
+      <ElTableColumn label="到期日" width="150">
         <template #default="{ row }">
           <span :class="{ pay__overdue: isOverdue(row) }">{{ row.due_date }}</span>
           <ElTag v-if="isOverdue(row)" type="danger" size="small" class="pay__tag">逾期</ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="状态" width="110">
+      <ElTableColumn label="状态" width="100">
         <template #default="{ row }">
           <ElTag :type="STATUS_TYPE[row.status] as never" size="small">
             {{ PAYABLE_STATUS_LABEL[row.status] ?? row.status }}
           </ElTag>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" width="130" fixed="right">
+        <template #default="{ row }">
+          <ElButton v-if="canPay(row)" link type="primary" size="small" @click="openPay(row)">
+            付款
+          </ElButton>
+          <ElButton link size="small" @click="openRecords(row)">记录</ElButton>
         </template>
       </ElTableColumn>
       <template #empty>
@@ -159,6 +255,73 @@ const switchStatus = async (value: string) => {
         @current-change="load"
       />
     </div>
+
+    <ElDialog v-model="payVisible" title="付款" width="480px">
+      <div v-if="current" class="pay__form">
+        <div class="pay__row">
+          <span class="pay__row-label">应付</span>
+          <span>#{{ current.id }} · {{ supplierName(current.supplier_id) }}</span>
+        </div>
+        <div class="pay__row">
+          <span class="pay__row-label">账面</span>
+          <span>
+            应付 {{ money(current.amount) }} · 已付 {{ money(current.paid_amount) }} ·
+            <b>未付 {{ money(outstanding(current)) }}</b>
+          </span>
+        </div>
+        <div class="pay__row">
+          <span class="pay__row-label">本次付款</span>
+          <ElInputNumber
+            v-model="payAmount"
+            :min="0.01"
+            :max="outstanding(current)"
+            :precision="2"
+            :step="1"
+            controls-position="right"
+          />
+        </div>
+        <div class="pay__row">
+          <span class="pay__row-label">备注</span>
+          <ElInput v-model="payRemark" placeholder="可选，比如：银行转账尾号 3382" />
+        </div>
+        <p class="pay__hint">
+          金额超出未付余额会被服务端拒绝；幂等键本次现场生成，重复点击不会重复入账。
+        </p>
+      </div>
+      <template #footer>
+        <ElButton @click="payVisible = false">取消</ElButton>
+        <ElButton type="primary" :loading="paying" @click="submitPay">确认付款</ElButton>
+      </template>
+    </ElDialog>
+
+    <ElDrawer v-model="recordVisible" title="付款记录" size="560px">
+      <div v-loading="recordLoading">
+        <ElEmpty
+          v-if="records.length === 0"
+          description="这笔应付还没有付款记录"
+          :image-size="70"
+        />
+        <ElTable v-else :data="records" size="small" border>
+          <ElTableColumn prop="id" label="#" width="60" />
+          <ElTableColumn label="金额" width="110" align="right">
+            <template #default="{ row }">{{ money(row.amount) }}</template>
+          </ElTableColumn>
+          <ElTableColumn label="付款时间" width="160">
+            <template #default="{ row }">{{
+              dayjs(row.paid_at).format('YYYY-MM-DD HH:mm')
+            }}</template>
+          </ElTableColumn>
+          <ElTableColumn label="状态" width="90">
+            <template #default="{ row }">
+              <ElTag size="small" :type="row.status === 'posted' ? 'success' : 'info'">
+                {{ row.status === 'posted' ? '已入账' : row.status }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn prop="remark" label="备注" show-overflow-tooltip />
+        </ElTable>
+      </div>
+    </ElDrawer>
   </div>
 </template>
 
@@ -230,6 +393,31 @@ const switchStatus = async (value: string) => {
     display: flex;
     justify-content: flex-end;
     margin-top: 12px;
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+  }
+
+  &__row-label {
+    width: 76px;
+    flex: 0 0 76px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
   }
 }
 </style>
