@@ -2,6 +2,19 @@
 
 > 更新于 2026-11-29。滚动覆盖，不追加历史。目标：10 秒读完。
 
+## 接手清单（上下文压缩后从这里开始）
+
+1. 读 `AGENTS.md`（红线 + §5 环境陷阱）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase2.md`
+2. **下一步只有一件：初始化前端**。后端 API 全部可用，`/docs` 可直接看
+3. 动手前先跑一遍确认环境没坏：
+   ```powershell
+   cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
+   cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
+   uv run pytest                                  # 全量 93 passed，约 100 秒
+   ```
+4. 前端第一条命令：`git ls-remote --tags` 找 `vue-element-plus-admin` 的 **v2.10.0 对应 commit**，
+   **锁 commit 不要跟 main**（main 已跳到 3.1.0 新栈，与本项目锁定的 Vue 3.5 / Vite 6 不一致）
+
 ## 现在在哪
 
 **期一已封口（2026-11-29）。期二后端部分已完成：网关、6 个工具、台账、问答、草稿与确认协议。**
@@ -10,7 +23,7 @@
 新内容进 `phase2.md`。
 
 **远程仓库已建立并推送**：<https://github.com/ColdZeda/enterprise-ai-workbench>（public）。
-**CI 连续三次实跑 success**（run #1–#3）。
+**CI 连续五次实跑 success**（run #1–#5，含 93 个测试与迁移升/降/升）。
 
 已完成：
 
@@ -19,9 +32,11 @@
   ruff / mypy strict / pytest / CI workflow
 - **认证与权限**：PyJWT（单算法 + 6 claim 强制）+ httpOnly cookie + CSRF 三道 + `token_version`
   会话撤销 + 登录限流；组织四表；菜单码 `require_menu()`；数据范围 `apply_scope()` / `ensure_visible()`
-- **采购链**：12 张表（含 `ai_action` / `ai_draft` 空表）；申请→审批→整单收货→库存→应付；
-  撤销收货三条件；`fin_payment` 空表提前建（撤销判定要用）
-- **17 张表、65 个测试全绿**，ruff / mypy strict 干净
+- **采购链**：12 张表；申请→审批→整单收货→库存→应付；撤销收货三条件；
+  `fin_payment` 空表提前建（撤销判定要用）
+- **AI 层**：网关（4 条降级路径）+ 6 个工具（4 read + 2 draft，无 write）+ `ai_action` 台账
+  + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
+- **17 张表、93 个测试全绿**，ruff / mypy strict（65 文件）干净
 
 未做：
 
@@ -83,5 +98,6 @@
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（65 条）；`uv run pytest -m "not db"` 不连库 |
-| 已知坑 | ①配置文件必须纯 ASCII（D-003.1）②**不要用 shell 改源码**（D-004.11）③`TRUNCATE` 要显式列表（D-005.6） |
+| 测试 | `uv run pytest`（93 条，约 100 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 提交 | 最新 `988743e`；`main` 与 origin 同步 |
+| 已知坑 | 见 `AGENTS.md` §5（5 条，都踩过） |

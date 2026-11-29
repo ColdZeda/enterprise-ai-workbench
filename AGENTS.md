@@ -66,8 +66,23 @@
 | 项 | 值 |
 |---|---|
 | 项目根 | `E:\projects\enterprise-ai-workbench` |
-| Git 仓库 | `repo\` |
-| Node | 24 LTS（`engines.node` / CI / Dockerfile 三处同版本） |
-| Python | 3.12 |
-| 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**） |
-| 服务器 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
+| Git 仓库 | `repo\`；远程 <https://github.com/ColdZeda/enterprise-ai-workbench>（public，`main`） |
+| 远程推送 | 凭据在 Windows 凭据管理器里，`git push` 直接可用（**不要把 token 写进仓库或聊天**） |
+| CI | `.github/workflows/ci.yml`；GitHub Actions，含 `pgvector/pgvector:pg16` service 容器 |
+| Node | 24 LTS（`engines.node` / CI / Dockerfile 三处同版本）；**前端尚未初始化** |
+| Python | 3.12，由 uv 托管（`uv python install 3.12`）。**PATH 上的 `python` 是 3.13，别用它跑本项目** |
+| 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn` |
+| 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
+| Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
+| 测试 | `uv run pytest`（93 passed，约 100 秒；`-m "not db"` 不连库） |
+| 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
+
+## §5 环境陷阱（都踩过，别再踩）
+
+| # | 现象 | 做法 |
+|---|---|---|
+| 1 | 配置文件含中文就崩（`UnicodeDecodeError: gbk`） | `alembic.ini` / `.env` 等**被外部工具读取**的配置一律纯 ASCII |
+| 2 | 用 shell 改源码后中文变乱码、字节丢失 | **源码只用结构化编辑工具改**；shell 只做只读检查与文件移动 |
+| 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 16 张表 |
+| 4 | PowerShell 发中文 JSON body 变 ANSI 乱码 | 冒烟脚本用 Python + httpx（放 `backend/.scratch/`），不用 PowerShell |
+| 5 | `Decimal` 直接进 JSONB 会炸 | 台账写入前过 `ai/ledger.jsonable()` |
