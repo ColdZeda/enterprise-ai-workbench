@@ -142,6 +142,62 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/inventory',
+    component: Layout,
+    redirect: '/inventory/stock',
+    name: 'Inventory',
+    meta: {
+      title: '库存',
+      icon: 'vi-ant-design:database-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'stock',
+        component: () => import('@/views/Inventory/Stock.vue'),
+        name: 'InventoryStock',
+        meta: {
+          title: '库存与流水',
+          icon: 'vi-ant-design:appstore-outlined',
+          menu: 'inv:stock'
+        }
+      },
+      {
+        path: 'receipts',
+        component: () => import('@/views/Inventory/Receipts.vue'),
+        name: 'InventoryReceipts',
+        meta: {
+          title: '收货',
+          icon: 'vi-ant-design:inbox-outlined',
+          menu: 'inv:stock'
+        }
+      }
+    ]
+  },
+  {
+    path: '/finance',
+    component: Layout,
+    redirect: '/finance/payables',
+    name: 'Finance',
+    meta: {
+      title: '财务',
+      icon: 'vi-ant-design:account-book-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'payables',
+        component: () => import('@/views/Finance/Payables.vue'),
+        name: 'FinancePayables',
+        meta: {
+          title: '应付',
+          icon: 'vi-ant-design:money-collect-outlined',
+          menu: 'fin:payable'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',

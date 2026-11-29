@@ -1,10 +1,7 @@
 import request from '@/axios'
 import type { PageResult } from '@/api/assistant'
-import type { ItemInfo } from '@/api/masterdata'
 
-export type { ItemInfo }
-
-/** 应付（与后端 PayableOut 对齐；金额后端用 Decimal，序列化成数字） */
+/** 应付（与后端 PayableOut 对齐） */
 export interface PayableInfo {
   id: number
   supplier_id: number
@@ -17,9 +14,11 @@ export interface PayableInfo {
   created_at: string
 }
 
-/** 低于安全线的物料：工作台「该补货了」卡片 */
-export const getLowStockApi = (): Promise<IResponse<ItemInfo[]>> => {
-  return request.get({ url: '/inv/low-stock' })
+export const PAYABLE_STATUS_LABEL: Record<string, string> = {
+  unpaid: '未付',
+  partial: '部分付款',
+  paid: '已付清',
+  void: '已作废'
 }
 
 export const listPayablesApi = (params: {

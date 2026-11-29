@@ -101,3 +101,51 @@ export const rejectRequestApi = (
   version: number,
   comment?: string
 ): Promise<IResponse<PurchaseRequest>> => act(id, 'reject', { version, comment })
+
+// ------------------------------------------------------------------ 收货
+
+export interface ReceiptItem {
+  id: number
+  request_item_id: number
+  item_id: number
+  qty: number | string
+  unit_cost: number | string
+  amount: number | string
+}
+
+export interface Receipt {
+  id: number
+  receipt_no: string
+  request_id: number
+  status: string
+  received_at: string
+  received_by: number
+  reversed_at: string | null
+  remark: string | null
+  items?: ReceiptItem[]
+}
+
+export const listReceiptsApi = (params: {
+  request_id?: number
+  page?: number
+  page_size?: number
+}): Promise<IResponse<PageResult<Receipt>>> => {
+  return request.get({ url: '/purchase/receipts', params })
+}
+
+export const getReceiptApi = (id: number): Promise<IResponse<Receipt>> => {
+  return request.get({ url: `/purchase/receipts/${id}` })
+}
+
+/**
+ * 整单收货：不传任何参数。防重复靠服务端三层（行锁 + 部分唯一索引 + 流水唯一），
+ * 前端拿到的 409 就是"已经收过了"。
+ */
+export const receiveRequestApi = (requestId: number): Promise<IResponse<Receipt>> => {
+  return request.post({ url: `/purchase/requests/${requestId}/receive` })
+}
+
+/** 撤销收货：三条件（未付款、未产生后续、流水可逆）由服务端判，不满足就 409 */
+export const reverseReceiptApi = (receiptId: number): Promise<IResponse<Receipt>> => {
+  return request.post({ url: `/purchase/receipts/${receiptId}/reverse` })
+}
