@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import (
     BigInteger,
@@ -79,9 +79,9 @@ class AiAction(Base, EnterpriseScopedMixin):
     intent: Mapped[str | None] = mapped_column(String(255))
     tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
     # 工具参数可能含供应商报价、客户信息，展示前要按 permissions 过滤（期二处理）
-    args: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    args: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     policy: Mapped[str] = mapped_column(String(16), nullable=False)
-    result: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     model: Mapped[str | None] = mapped_column(String(64))
     provider: Mapped[str | None] = mapped_column(String(32))
     fallback_reason: Mapped[str | None] = mapped_column(String(255))
@@ -128,9 +128,9 @@ class AiDraft(Base, TimestampMixin, EnterpriseScopedMixin):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=text("'pending'")
     )
-    payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     # 确认时比对：库存/价格/供应商变了就标 stale（plan §5.3）
-    source_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    source_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     base_entity_version: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
     )

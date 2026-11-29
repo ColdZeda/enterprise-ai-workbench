@@ -27,10 +27,12 @@ SCENE_TOOLS: dict[Scene, tuple[str, ...]] = {
         "query_supplier",
         "query_price_history",
         "query_pending_requests",
+        "draft_purchase_request",
+        "revise_draft",
     ),
     Scene.STOCK_INSIGHT: ("query_stock",),
     Scene.SUPPLIER_INSIGHT: ("query_supplier", "query_price_history"),
-    Scene.DRAFT_EXPLAIN: (),
+    Scene.DRAFT_EXPLAIN: ("revise_draft",),
 }
 
 

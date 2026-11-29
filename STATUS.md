@@ -4,14 +4,13 @@
 
 ## 现在在哪
 
-**期一已封口（2026-11-29）。期二进行中：AI 网关、只读工具、台账、问答接口已完成。**
+**期一已封口（2026-11-29）。期二后端部分已完成：网关、6 个工具、台账、问答、草稿与确认协议。**
 
 `docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练），文件已标记封口，不再追加；
 新内容进 `phase2.md`。
 
 **远程仓库已建立并推送**：<https://github.com/ColdZeda/enterprise-ai-workbench>（public）。
-**CI 首次实跑 success**（run #1）：ruff → format → mypy → 迁移升/降/升 → 65 个测试，
-全程跑在 `pgvector/pgvector:pg16` service 容器上。
+**CI 连续三次实跑 success**（run #1–#3）。
 
 已完成：
 
@@ -26,33 +25,33 @@
 
 未做：
 
-- **前端一行没有**（`frontend/` 只有占位 README）。UI 从期二的「待审草稿箱 + AI 动作详情 + 浮层」起
-- 期二剩余：`draft_purchase_request` / `revise_draft` 两个 draft 档工具、草稿确认协议
-  （version / expires / snapshot / 409）、前端三个界面
+- **前端一行没有**（`frontend/` 只有占位 README）——这是期二唯一剩的部分
+- 期二门槛还差一条：「无 key 时浮层切成建议卡 + 表单，演示动线不变」，后端动线已通，
+  要等界面做完才成立
 
 ## 下一步
 
-期二后半段，顺序：
+期二最后一段（前端），顺序：
 
-1. **draft 档工具**：`draft_purchase_request` / `revise_draft`，只写 `ai_draft`，不碰业务表
-2. **草稿确认协议**：客户端只提交 `draft_id + version + idempotency_key`；`source_snapshot` 比对，
-   依据变了标 `stale`；确认时重验用户状态/权限/数据范围；生成的 PR 带唯一 `source_draft_id`
-3. **前端起步**：vue-element-plus-admin v2.10.0（锁 commit）→ 登录页 → 待审草稿箱 + 动作详情 + diff
+1. `vue-element-plus-admin` **v2.10.0 锁 commit** 起项目（不跟 main，main 已跳到 3.1.0 新栈）
+2. 登录页（httpOnly cookie + CSRF 双重提交的对接）
+3. 待审草稿箱（列表 + 依据展开 + 字段级 diff + 确认/驳回）
+4. AI 动作详情页（工具链 + 参数 + token/耗时）
+5. 全局助手浮层；无 key 时切成「建议卡 + 表单」
 
-期二结束即形成「求职展示版」。
-
-## 已完成（期二 · 网关与只读问答）
+## 已完成（期二 · 后端）
 
 | 组件 | 位置 | 要点 |
 |---|---|---|
-| 网关 | `app/ai/gateway.py` | 单一出口；无端点/超时/HTTP 错误/返回体不合法四种降级；**签名里没有 session**，物理上不可能在事务内调 |
-| 场景 | `app/ai/scenes.py` | 4 个场景枚举，未知值 422；场景 → 允许工具的表 |
-| 策略 | `app/ai/policy.py` | `read`/`draft` 可用，`write` 在**注册时**就抛异常 |
-| 工具 | `app/ai/tools/` | 4 个只读工具（库存/供应商/历史价/在途），可用性 = 场景 ∩ 菜单码 |
-| 规则 | `app/ai/rules.py` | 确定性意图识别；**没说是哪个物料就不猜**；降级必须显式标注 |
-| 台账 | `app/ai/ledger.py` | `ai_action` 唯一写入点；非超管只看自己的动作 |
+| 网关 | `app/ai/gateway.py` | 单一出口；四种降级；签名里没有 session |
+| 场景 | `app/ai/scenes.py` | 4 场景枚举，未知值 422 |
+| 策略 | `app/ai/policy.py` | `write` 在注册时抛异常 |
+| 工具 | `app/ai/tools/` | 6 个：4 × read + 2 × draft，可用性 = 场景 ∩ 菜单码 |
+| 规则 | `app/ai/rules.py` | 确定性意图；没说是哪个物料就不猜 |
+| 台账 | `app/ai/ledger.py` | `ai_action` 唯一写入点；`jsonable()` 洗 JSONB |
+| 草稿 | `app/services/draft.py` | payload + snapshot + version；diff / basis / stale |
 | 编排 | `app/services/assistant.py` | 取数 → 结束事务 → 调模型 → 新事务落账 |
-| 接口 | `/assistant/ask`·`actions`·`scenes` | 79 个测试覆盖（全量 79 passed） |
+| 接口 | `/assistant/{ask,actions,scenes,drafts}` | 93 个测试 |
 
 ## 卡点
 

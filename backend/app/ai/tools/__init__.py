@@ -7,8 +7,9 @@
 from __future__ import annotations
 
 from app.ai.tools import (
+    draft_tools,
     read_tools,
     registry,
 )
 
-__all__ = ["read_tools", "registry"]
+__all__ = ["draft_tools", "read_tools", "registry"]

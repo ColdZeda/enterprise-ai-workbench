@@ -295,5 +295,79 @@ PowerShell 5.1 的 `Invoke-WebRequest -Body <string>` 会按 ANSI 编码发出�
 服务端收到乱码 JSON → 意图识别全部落空 → 冒烟看起来"全走兜底"，实际是测量工具坏了。
 一次性脚本放 `backend/.scratch/`（已被 `.gitignore` 覆盖），跑法与 pytest 同栈（httpx）。
 
+### D-006.10 台账写入前统一洗成 JSON 安全形状
+
+`AiAction.args` / `result` 是 JSONB，但工具有的返回 `Decimal`（金额）、有的返回 `datetime`。
+直接把 `Decimal` 塞进 JSONB 会在 `json.dumps` 那一步炸，**报错位置离现场很远**
+（`json/encoder.py:180`），排查成本高。
+
+处理：`ai/ledger.jsonable()` 递归把 `Decimal`/`datetime`/`date` 转字符串、未知类型转 `str`，
+在 `record_action` 里统一调用。不让每个工具都记得自己转型。
+
+### D-006.11 JSONB 字段的类型标注用 `dict[str, Any]`，不用 `dict[str, object]`
+
+`Mapped[dict[str, object]]` 会让 mypy 把 `payload.get("items")` 推成 `object`，
+后续 `.items()` / 迭代全部报 `attr-defined`。改用 `dict[str, Any]`。
+**只改类型标注，不动 DDL**，没有迁移。
+
+---
+
+## D-007 草稿与确认协议落地时的实现级决定（2026-11-29）
+
+### D-007.1 幂等不靠新增列，靠部分唯一索引 + 状态
+
+`ai_draft` 没有 `idempotency_key` 列，也没有加。理由：
+
+- 同一草稿只能生成一张单，物理上已由 `pr_request.source_draft_id` 的**部分唯一索引**保证；
+- 重复确认时草稿已是 `confirmed`，直接返回那张已有单据（**幂等成功，不是 409**）。
+
+`idempotency_key` 仍然收、仍然校验非空（客户端漏传要报错），只是不作为去重主键。
+真要按 key 去重得加列 + 迁移，收益不抵成本，记在这里备用。
+
+### D-007.2 确认时金额一律重算，草稿里存的 amount 只作展示
+
+`confirm_draft` 只采信 `qty` 与 `unit_price`，逐行 `qty × unit_price` 四舍五入到分再求和。
+**草稿 payload 里存的 `amount` / `total_amount` 不参与落库**。有测试专门篡改草稿金额后确认，
+落库金额仍是正确值。
+
+### D-007.3 `stale` 的判定字段写死在这几项
+
+`stock_num`、`purchase_price`、物料 `status`、供应商 `status`（另含"记录被删除"）。
+判定在确认事务内做，变了就：草稿标 `stale` → 409，并把人话原因带回去。
+
+为什么不比对更多字段：比对越多越容易误报，而这四项正是"这份建议为什么成立"的全部依据。
+
+### D-007.4 草稿归属 = 生成它的动作的 `user_id`
+
+草稿本身没有 `owner` 列。越权判断走 `draft → action.user_id`：
+
+- 列表：非超管 join `ai_action` 只出自己的；
+- 详情/确认/驳回：`assert_owner()`，不是本人且非超管 → 403。
+
+数据范围另外判一次（`ensure_visible`，按 payload 里的 `dept_id` + 动作的 user_id）。
+
+### D-007.5 确定性入口走的是**同一个** draft 工具
+
+`POST /assistant/drafts/suggest` 不是"另一条写入路径"，它调用 `registry.invoke("draft_purchase_request")`，
+和模型调用的是同一段代码、同一套策略校验、同一份台账。差别只是"谁来触发"。
+
+### D-007.6 越权建单必须留痕，所以准入检查放在工具里
+
+路由依赖只能拦住"请求"，拦不住"这次尝试没进台账"。`suggest` 因此只要求 `workbench:todo`，
+真正的 `purchase:request` 校验在 `registry.invoke()` 里做；`suggest` 捕获异常后
+**先写一条 `execution_status=failed` 的 `ai_action` 再抛出**。
+
+这直接对应 plan §7 期二门槛的「低权限用户请求建单被拒，且记入 `ai_action`」。
+
+### D-007.7 修订也单独记一条动作
+
+`revise_draft` 不改原来那条 `ai_action`，而是新增一条（`tool_name=revise_draft`），
+`result.changes` 存本次字段级 diff。这样"这份草稿被改过几次、每次改了什么"在台账里可追溯。
+
+### D-007.8 查草稿的变更历史用 JSONB 取值过滤
+
+`changes_of_draft()` 用 `AiAction.result["draft_id"].as_integer() == draft_id` 在库里过滤，
+而不是把台账整本捞出来在内存里筛——台账会一直增长。
+
 ---
 

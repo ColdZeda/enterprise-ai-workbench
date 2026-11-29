@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +23,28 @@ from app.models.ai import (
     REVIEW_PENDING,
     AiAction,
 )
+
+
+def jsonable(value: Any) -> Any:
+    """把任意参数洗成 JSONB 能存的形状。
+
+    工具有的返回 `Decimal`（金额）、有的返回 `datetime`，直接塞进 JSONB 会在
+    `json.dumps` 那一步炸掉，而且报错位置离现场很远。集中在这里处理一次，
+    免得每个工具都要记得自己转型。
+    """
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dt.datetime):
+        return value.isoformat()
+    if isinstance(value, dt.date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(k): jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple | set):
+        return [jsonable(v) for v in value]
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
+    return str(value)
 
 
 def _review_status_for(policy: ToolPolicy) -> str:
@@ -47,9 +71,9 @@ async def record_action(
         user_id=principal.user_id,
         intent=intent,
         tool_name=tool_name,
-        args=args,
+        args=jsonable(args),
         policy=policy.value,
-        result=result,
+        result=jsonable(result),
         model=chat.model if chat else None,
         provider=chat.provider if chat else None,
         fallback_reason=chat.fallback_reason if chat else None,
@@ -61,7 +85,7 @@ async def record_action(
         review_status=_review_status_for(policy),
     )
     if error:
-        action.result = {**(result or {}), "error": error}
+        action.result = jsonable({**(result or {}), "error": error})
     session.add(action)
     await session.flush()
     return action
