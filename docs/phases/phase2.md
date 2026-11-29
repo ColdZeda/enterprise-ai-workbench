@@ -3,6 +3,18 @@
 > 对应 `docs/plan.md` §7「期二」。阶段结束封口。
 > **本期结束即形成「可展示作品」——不等到期五。**
 
+## 承接期一（封口后补记）
+
+期一文件已封口不再追加，后续这些事实记在这里：
+
+| 日期 | 事项 | 结果 |
+|---|---|---|
+| 2026-11-29 | 远程仓库建立 | <https://github.com/ColdZeda/enterprise-ai-workbench>（public，`main` 已推送） |
+| 2026-11-29 | CI 首次在 GitHub 实跑（run #1） | **success**：ruff → ruff format → mypy → `upgrade head` → `downgrade base` → `upgrade head` → pytest（65 passed），全程用 `pgvector/pgvector:pg16` service 容器 |
+
+> 这一条补上了 `phase1.md` 门槛里"迁移升降**在 CI** 通过"的最后一环——之前只是本地验过，
+> 现在 CI job 真的跑绿了。
+
 ## 目标
 
 证明一件事：**AI 能真正下手改业务数据，但每一下都在笼子里。**

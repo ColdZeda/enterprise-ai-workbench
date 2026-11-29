@@ -7,7 +7,11 @@
 **期一已封口（2026-11-29），后端部分全部完成：工程基线 ✅ / 认证与权限 ✅ / 采购链 ✅。**
 
 `docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练），文件已标记封口，不再追加；
-新内容进 `phase2.md`。仓库 `repo\` 已在 `main` 上提交，**远程仓库仍未创建、未 push**。
+新内容进 `phase2.md`。
+
+**远程仓库已建立并推送**：<https://github.com/ColdZeda/enterprise-ai-workbench>（public）。
+**CI 首次实跑 success**（run #1）：ruff → format → mypy → 迁移升/降/升 → 65 个测试，
+全程跑在 `pgvector/pgvector:pg16` service 容器上。
 
 已完成：
 
@@ -43,9 +47,7 @@
 
 ## 卡点
 
-无技术卡点。一个待办等你：
-
-- **远程仓库**：GitHub 仓库地址给我，我配 `origin` 并 push（推送认证需要你的凭据，见仓库 README）；Gitee 镜像同理
+无。远程仓库、CI、备份演练都已闭环。
 
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
