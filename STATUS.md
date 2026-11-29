@@ -52,7 +52,7 @@
 | 规则 | `app/ai/rules.py` | 确定性意图识别；**没说是哪个物料就不猜**；降级必须显式标注 |
 | 台账 | `app/ai/ledger.py` | `ai_action` 唯一写入点；非超管只看自己的动作 |
 | 编排 | `app/services/assistant.py` | 取数 → 结束事务 → 调模型 → 新事务落账 |
-| 接口 | `/assistant/ask`·`actions`·`scenes` | 70 个测试覆盖 |
+| 接口 | `/assistant/ask`·`actions`·`scenes` | 79 个测试覆盖（全量 79 passed） |
 
 ## 卡点
 

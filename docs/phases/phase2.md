@@ -75,7 +75,7 @@
 
 | 项 | 命令 / 操作 | 结果 |
 |---|---|---|
-| 测试 | `uv run pytest` | **70 passed**（新增 `test_ai_assistant.py` 14 条） |
+| 测试 | `uv run pytest` | **79 passed**（新增 `test_ai_assistant.py` 14 条；耗时 80s，主要是每个用例重灌种子时的 bcrypt 开销） |
 | lint / 类型 | `ruff check` · `ruff format --check` · `mypy app` | 全过，mypy **63 files** strict 无 issue |
 | 降级路径 | 分别注入 timeout / HTTP 500 / 非法返回体 / 无端点 | 四种都返回 `provider=rule` + 对应 `fallback_reason`（`timeout` / `http_500` / `bad_response` / `no_endpoint`），**没有一个向上抛异常** |
 | 意图识别（真实 HTTP） | 5 个问题打 `/assistant/ask` | `query_stock` / `query_price_history` / `query_pending_requests` / `query_supplier` 各自命中；"这个多少钱"没有物料编码 → 返回帮助文本，**不瞎猜** |
