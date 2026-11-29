@@ -29,12 +29,12 @@
 - [x] 时区：DB 存 UTC，业务日按 `Asia/Shanghai`
 
 ### 认证与权限
-- [ ] PyJWT（固定 alg/iss/aud，强制 exp/iat/sub/jti）
-- [ ] httpOnly cookie + CSRF（token + Origin + Fetch Metadata）
-- [ ] 会话撤销（退出/改密/禁用）
-- [ ] 组织：企业、部门、员工、角色
-- [ ] 数据权限收口 `apply_scope()`（本人/本部门/全企业）
-- [ ] 菜单码 + `require_menu()` 依赖
+- [x] PyJWT（固定 alg/iss/aud，强制 exp/iat/sub/jti）
+- [x] httpOnly cookie + CSRF（token + Origin + Fetch Metadata）
+- [x] 会话撤销（退出/改密/禁用）
+- [x] 组织：企业、部门、员工、角色
+- [x] 数据权限收口 `apply_scope()`（本人/本部门/全企业）
+- [x] 菜单码 + `require_menu()` 依赖
 
 ### 采购链
 - [ ] 表：`md_supplier`、`md_item`、`pr_request`、`pr_request_item`、`pr_approval`、`pr_receipt`、`pr_receipt_item`、`inv_movement`、`fin_payable`
@@ -81,3 +81,25 @@
 1. `alembic.ini` 被 Locale 编码（GBK）读取 → 含中文即崩。（D-003.1）
 2. Windows / slim 镜像缺 IANA 时区库 → `ZoneInfo` 抛错，被自己的校验包装成"时区名不合法"，误导排查。（D-003.3）
 3. 脱敏顺序错误：`Authorization: Bearer <token>` 先把 `Bearer` 当值打码，真 token 反而漏出；JSON 带引号的键（`"api_key": "..."`）完全没被识别。（由单元测试抓到）
+
+### 2026-11-29 · 认证与权限
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 迁移 | `uv run alembic upgrade head` | `0002` 建出 `enterprise` / `sys_dept` / `sys_role` / `sys_user` 四张表 |
+| 种子 | `uv run python -m app.seed` | 1 企业 / 4 部门 / 4 角色 / 4 账号（admin、buyer01、sales01、wh01），演示口令 `Eaw@2026demo` |
+| lint / 类型 | `ruff check` · `ruff format --check` · `mypy app` | 全过；mypy 37 files 无 issue |
+| 测试 | `uv run pytest` | **48 passed** |
+| 登录真实链路 | `uvicorn` + 真实 Cookie | `eaw_access`、`eaw_csrf` 两个 cookie；响应体里搜不到 `eyJ` 开头的令牌 |
+| CSRF | 带 cookie 不带头 | `403 CSRF_REJECTED`；补上 `X-CSRF-Token` 后 `200` 建部门成功 |
+| 跨站来源 | `Origin: http://evil.example` | `403 CSRF_REJECTED` |
+| 菜单码 | `buyer01` 访问 `/org/users`、`/org/roles` | 均 `403 FORBIDDEN`（采购角色没有这两个码） |
+| 数据范围 | `buyer01` 列表 | 只见本部门 1 行（`total=1`） |
+| 跨部门详情 | `buyer01` 读他部门员工 ID | `404`（与"不存在"同码，不泄露存在性） |
+| 会话撤销 | 退出后用旧令牌请求 | `401 TOKEN_INVALID`（`token_version` 已 +1） |
+| 禁用生效 | 改 `status=0` 后请求 | `401`，不必等令牌过期 |
+| 改密 | `change-password` | 旧口令失效、新口令可登录，旧会话立即失效 |
+| 限流 | 连续 5 次错误口令 | 第 6 次 `429 RATE_LIMITED` |
+
+门槛进度：**越权负向测试**在组织域已闭环（列表 / 详情 / 写操作三类都有用例），
+采购链域的三类越权随表落地时补，因此该门槛仍留未勾。

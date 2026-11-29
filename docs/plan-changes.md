@@ -103,3 +103,77 @@ compose project `eaw`；容器 `eaw-db`；卷 `eaw-pgdata`；DB 端口 5432（�
 
 ---
 
+## D-004 认证与权限落地时的实现级决定（2026-11-29）
+
+### D-004.1 会话撤销用 `sys_user.token_version`，不新增会话表
+
+plan §6.3 要求"退出 / 改密 / 禁用 → 服务端 jti 拉黑 + refresh session 失效"。
+实现方式是给 `sys_user` 加 `token_version`，JWT 带 `ver`，与库里不一致即 401。
+
+**代价（写清楚，不当没发生）**：撤销粒度是**该用户全部设备**，做不到"只踢某一个设备"。
+真要做单设备撤销/会话列表，需要新增一张 `sys_auth_session` 表——那是**范围级改动**（新表），
+未开工，等用户决定。这一条不影响期一任何门槛。
+
+### D-004.2 登录失败限流放进程内存
+
+5 次失败锁 5 分钟，键是 `(用户名, IP)`。边界：进程重启清零、多副本不共享。
+P0 是单实例部署（plan §9.1 三容器、2C2G），换 Redis 是净负担。多副本时再换。
+
+### D-004.3 权限判断只认 `Principal`，不就地查 `User`
+
+数据范围来自**角色并集**，就地查询容易在某个分支忘了查就当成超管。
+改为鉴权依赖里一次性算好 `Principal`（菜单码集合 + 数据范围），之后全是纯内存判断。
+
+角色数据范围取**最宽**的那个角色（采购员同时是部门主管 → 按主管看）。
+这条口径必须唯一，否则列表与详情会算出不同答案。
+
+### D-004.4 角色的写操作要求超管
+
+角色决定菜单码与数据范围，允许非超管改角色 = 允许他给自己提权。
+另外非超管**分配**角色时，角色里每个菜单码都必须是他自己有的（`_assert_actor_can_grant`）。
+
+### D-004.5 CSRF 放中间件，默认拒绝
+
+不放路由依赖：依赖会被忘。中间件对所有 `/api/v1` 的非安全方法生效，
+唯一白名单是 `/api/v1/auth/login`（此时还没有 CSRF cookie，只做 Origin + Fetch Metadata 校验）。
+三道一起用：双重提交、Origin、`Sec-Fetch-Site`。
+
+### D-004.6 Cookie 命名与作用域
+
+| Cookie | httpOnly | path | 说明 |
+|---|---|---|---|
+| `eaw_access` | 是 | `/` | 登录态 |
+| `eaw_refresh` | 是 | `/api/v1/auth` | 其它接口连收都收不到 |
+| `eaw_csrf` | **否** | `/` | 前端要读它放进请求头 |
+
+prod 三个名字统一加 `__Host-` 前缀（强制 Secure + Path=/ + 无 Domain）；
+dev 走 http://127.0.0.1 不能用 Secure，因此不加前缀。
+
+### D-004.7 去掉 Alembic 的 `post_write_hooks`
+
+`console_scripts` / `exec` 两种 hook 都依赖从 PATH 找 ruff，Windows、CI、Docker 三处路径不一致，
+autogenerate 时会报 `Could not find entrypoint console_scripts.ruff`。CI 本来就跑
+`ruff format --check`，hook 属于重复且不可移植的机制，直接删。
+
+### D-004.8 测试隔离用 TRUNCATE + 重新种子
+
+每个用例前 `TRUNCATE sys_user, sys_role, sys_dept, enterprise RESTART IDENTITY CASCADE`
+再跑一遍 `seed_demo_data`。数据量极小（4/4/4），比事务回滚直观：出问题时连库看到的就是该用例状态。
+
+### D-004.9 bcrypt 直接用，不经 passlib
+
+bcrypt 5.0 对 >72 字节口令**抛错**而不是静默截断，正合需要：在 `hash_password` 里显式拒绝，
+避免"两个不同口令都能登录"。不走 passlib 是少一层适配与版本兼容坑。
+
+### D-004.10 用户列表分页在 SQL 层
+
+`LIMIT/OFFSET`，`total` 用同一套过滤条件（含数据范围）先算。不做"取全量再切片"。
+
+### D-004.11 血泪教训：不要用 shell 改源码
+
+用 `Get-Content -Raw | Set-Content -Encoding utf8` 改两个 `.py` 文件，PowerShell 5.1 按 GBK 读取，
+中文注释全部变成乱码，还丢了字节。**结论：源码只用结构化编辑工具改，shell 只做只读检查与文件移动。**
+（与 D-003.1 同源问题：Windows 默认 ANSI 编码。）
+
+---
+
