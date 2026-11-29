@@ -4,7 +4,7 @@
 
 ## 现在在哪
 
-**期一已封口（2026-11-29），后端部分全部完成：工程基线 ✅ / 认证与权限 ✅ / 采购链 ✅。**
+**期一已封口（2026-11-29）。期二进行中：AI 网关、只读工具、台账、问答接口已完成。**
 
 `docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练），文件已标记封口，不再追加；
 新内容进 `phase2.md`。
@@ -26,24 +26,33 @@
 
 未做：
 
-- **前端一行没有**（`frontend/` 只有占位 README）。按 plan §7，UI 从期二的「待审草稿箱 +
-  AI 动作详情 + 全局浮层」开始；期一本身不含页面任务
-- 远程仓库（GitHub 主 / Gitee 镜像）未建，CI 尚未在 GitHub 跑过
-- 期二全部内容：AI 网关、5–6 个工具、ToolPolicy、草稿确认协议
+- **前端一行没有**（`frontend/` 只有占位 README）。UI 从期二的「待审草稿箱 + AI 动作详情 + 浮层」起
+- 期二剩余：`draft_purchase_request` / `revise_draft` 两个 draft 档工具、草稿确认协议
+  （version / expires / snapshot / 409）、前端三个界面
 
 ## 下一步
 
-按 plan §7 期二（100–160h），顺序建议：
+期二后半段，顺序：
 
-1. **网关先行**：`ai/gateway.py` 单出口 + 场景枚举 + 确定性降级（无 key 走规则引擎，动线不变）
-2. **工具与策略**：服务端 registry + `read`/`draft` 双档（`write` 档在代码里 `raise`），
-   5–6 个工具：`query_stock` / `query_supplier` / `query_price_history` /
-   `query_pending_requests` / `draft_purchase_request` / `revise_draft`
-3. **草稿确认协议**：`version` / `expires_at` / `source_snapshot` 比对 / 409 幂等；
-   确认只创建 PR 草稿，不提交审批
-4. **前端起步**：vue-element-plus-admin v2.10.0（锁 commit）→ 登录页 + 待审草稿箱 + diff
+1. **draft 档工具**：`draft_purchase_request` / `revise_draft`，只写 `ai_draft`，不碰业务表
+2. **草稿确认协议**：客户端只提交 `draft_id + version + idempotency_key`；`source_snapshot` 比对，
+   依据变了标 `stale`；确认时重验用户状态/权限/数据范围；生成的 PR 带唯一 `source_draft_id`
+3. **前端起步**：vue-element-plus-admin v2.10.0（锁 commit）→ 登录页 → 待审草稿箱 + 动作详情 + diff
 
 期二结束即形成「求职展示版」。
+
+## 已完成（期二 · 网关与只读问答）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 网关 | `app/ai/gateway.py` | 单一出口；无端点/超时/HTTP 错误/返回体不合法四种降级；**签名里没有 session**，物理上不可能在事务内调 |
+| 场景 | `app/ai/scenes.py` | 4 个场景枚举，未知值 422；场景 → 允许工具的表 |
+| 策略 | `app/ai/policy.py` | `read`/`draft` 可用，`write` 在**注册时**就抛异常 |
+| 工具 | `app/ai/tools/` | 4 个只读工具（库存/供应商/历史价/在途），可用性 = 场景 ∩ 菜单码 |
+| 规则 | `app/ai/rules.py` | 确定性意图识别；**没说是哪个物料就不猜**；降级必须显式标注 |
+| 台账 | `app/ai/ledger.py` | `ai_action` 唯一写入点；非超管只看自己的动作 |
+| 编排 | `app/services/assistant.py` | 取数 → 结束事务 → 调模型 → 新事务落账 |
+| 接口 | `/assistant/ask`·`actions`·`scenes` | 70 个测试覆盖 |
 
 ## 卡点
 

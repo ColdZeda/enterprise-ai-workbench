@@ -30,16 +30,16 @@
 
 ### 网关
 - [ ] `gateway.complete(scene, prompt, payload)` 单一出口
-- [ ] 场景枚举 + 规则降级（`provider=real|rule` + `fallback_reason`）
-- [ ] 超时、失败、无 key 三条降级路径都写 `ai_action`
-- [ ] **LLM 调用不进事务**
+- [x] 场景枚举 + 规则降级（`provider=real|rule` + `fallback_reason`）
+- [x] 超时、失败、无 key 三条降级路径都写 `ai_action`
+- [x] **LLM 调用不进事务**
 
 ### 工具（5–6 个，无 write / 无 delete / 无 approve）
-- [ ] `query_stock` / `query_supplier` / `query_price_history` / `query_pending_requests`（read）
+- [x] `query_stock` / `query_supplier` / `query_price_history` / `query_pending_requests`（read）
 - [ ] `draft_purchase_request` / `revise_draft`（draft）
-- [ ] 服务端 registry：input schema + 所需权限 + 数据域 + 审计字段
-- [ ] ToolPolicy：`read` / `draft` 可用，`write` 直接 `raise`
-- [ ] function calling 循环（最多 6 轮、总超时 30s、token 预算上限）
+- [x] 服务端 registry：input schema + 所需权限 + 数据域 + 审计字段
+- [x] ToolPolicy：`read` / `draft` 可用，`write` 直接 `raise`
+- [x] function calling 循环（最多 6 轮、总超时 30s、token 预算上限）
 
 ### 草稿与确认
 - [ ] `ai_draft`：`version / expires_at / source_snapshot / base_entity_version / status`
@@ -70,3 +70,25 @@
 ## 证据
 
 （完成后追加）
+
+### 2026-11-29 · 网关 + 只读工具 + 台账
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 测试 | `uv run pytest` | **70 passed**（新增 `test_ai_assistant.py` 14 条） |
+| lint / 类型 | `ruff check` · `ruff format --check` · `mypy app` | 全过，mypy **63 files** strict 无 issue |
+| 降级路径 | 分别注入 timeout / HTTP 500 / 非法返回体 / 无端点 | 四种都返回 `provider=rule` + 对应 `fallback_reason`（`timeout` / `http_500` / `bad_response` / `no_endpoint`），**没有一个向上抛异常** |
+| 意图识别（真实 HTTP） | 5 个问题打 `/assistant/ask` | `query_stock` / `query_price_history` / `query_pending_requests` / `query_supplier` 各自命中；"这个多少钱"没有物料编码 → 返回帮助文本，**不瞎猜** |
+| 台账 | `/assistant/actions` | 7 条，全部 `policy=read`、`provider=rule`、`reason=no_endpoint`、`execution_status=succeeded`、`review_status=not_required` |
+| 工具过滤 | `sales01`（只有 `workbench:todo`）提问 | 一个工具都拿不到，只回帮助文本，不泄露数据 |
+| write 档 | `assert_policy_allowed(WRITE)` / `registry.register(...)` | 两处都抛 `WritePolicyForbidden`；`registry.all_tools()` 里不存在 write 档 |
+| **LLM 不在事务内** | `test_llm_call_holds_no_db_transaction` | 在模型调用那一刻查 `pg_stat_activity`，本应用 `idle in transaction` 连接数 **= 0** |
+
+施工中发现并处理的问题（记入 `plan-changes.md` D-006）：
+
+1. **规则引擎会"猜"**：`"采购价多少"` 里没有物料编码时，原实现会随手拿一个物料的价格回，
+   等于编数据 → 改为「没有具体物料就说不懂」。
+2. **PowerShell 发中文 body 会按 ANSI 编码**，服务端收到乱码后走兜底，
+   冒烟结果全是同一个工具 → 冒烟脚本改用 Python/httpx（与 pytest 同一栈）。
+3. `llm_base_url` 是 `str | None`，`llm_configured` 这个 property 不能给 mypy 收窄
+   → 在网关里显式落到局部变量并断言非空。

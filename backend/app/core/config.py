@@ -55,6 +55,18 @@ class Settings(BaseSettings):
     # ---- 业务时区（DB 存 UTC，业务日按此换算）----
     business_timezone: str = "Asia/Shanghai"
 
+    # ---- 模型（OpenAI 兼容端点）。留空即走确定性规则降级，演示动线不变 ----
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    llm_max_tokens: int = Field(default=800, ge=1, le=8192)
+    llm_temperature: float = Field(default=0.2, ge=0, le=2)
+
+    # ---- AI 运行预算（plan §5.1：单次最多 6 轮工具调用、总超时 30s）----
+    ai_max_tool_rounds: int = Field(default=6, ge=1, le=12)
+    ai_run_timeout_seconds: int = Field(default=30, ge=5, le=300)
+
     # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
     dev_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -88,6 +100,11 @@ class Settings(BaseSettings):
         if self.is_prod:
             return []
         return self.dev_origins
+
+    @property
+    def llm_configured(self) -> bool:
+        """没配端点或密钥就是"降级模式"，不是错误——演示动线照样能走完。"""
+        return bool(self.llm_base_url and self.llm_api_key)
 
     @property
     def cookie_secure(self) -> bool:

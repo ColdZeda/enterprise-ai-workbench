@@ -237,3 +237,63 @@ bcrypt 5.0 对 >72 字节口令**抛错**而不是静默截断，正合需要：
 
 ---
 
+## D-006 AI 层落地时的实现级决定（2026-11-29）
+
+### D-006.1 "LLM 不进事务"用**签名**保证，不靠自觉
+
+`gateway.chat()` **不接收 `AsyncSession`**——函数签名里就没有数据库，所以物理上不可能在事务里调。
+配合调用方显式收尾：
+
+    gather(读) → rollback(结束只读事务) → gateway.chat(纯网络) → commit(新事务写台账)
+
+为什么需要显式 rollback：SQLAlchemy 在第一条 SELECT 时就 `BEGIN`，鉴权依赖已经查过用户与角色，
+如果不收尾，20 秒的模型调用期间连接一直挂在 `idle in transaction` 上，连接池会被慢慢吃干。
+
+**可执行证据**：`test_llm_call_holds_no_db_transaction` 在模型调用那一刻查
+`pg_stat_activity WHERE application_name='eaw-api' AND state='idle in transaction'`，断言为 0。
+
+### D-006.2 规则引擎宁可说"不懂"，不许猜
+
+初版把「采购价多少」这类**没带物料编码**的问题路由到 `query_price_history`，工具拿不到物料
+只能随便取一个——那是在编数据。改为：抠不到物料编码就返回帮助文本（`help_text()`）。
+
+同理，工具失败也要写台账（`execution_status=failed` + 错误串），否则"AI 说查不到"
+和"工具报错"在事后完全分不开。
+
+### D-006.3 `write` 档在**注册时**就进不来，不是运行时才拦
+
+`registry.register()` 第一行 `assert_policy_allowed(spec.policy)`，`write` 直接抛
+`WritePolicyForbidden`。`invoke()` 再判一次，防"绕过 register 直接塞进 dict"。
+测试同时覆盖这两条路径，且断言 `all_tools()` 里不存在 write 档。
+
+### D-006.4 工具可用性 = 场景白名单 ∩ 用户菜单码
+
+模型只能看到交集里的工具。它若幻觉出一个没给它的工具，**不执行**，而是把
+`{"error": "该工具不在本次允许范围内"}` 作为 tool 消息回给它——既不执行，也不假装执行过。
+
+### D-006.5 `scene` 用枚举，未知值 422
+
+前端只能传枚举值，服务端不接受任意场景字符串。否则等于把"提示词注入面"开给客户端。
+
+### D-006.6 降级必须在回复里显式标注
+
+`rules.compose_degraded_note()` 会把 `no_endpoint` / `timeout` / `http_5xx` 翻译成一句人话
+附在回复末尾。**不能假装是模型答的**——这是演示可信度的一部分。
+
+### D-006.7 台账集中写入，非超管只看自己的
+
+`ai/ledger.record_action()` 是 `ai_action` 的唯一写入点（plan §5.6）。
+`/assistant/actions` 对非超管只返回 `user_id == 自己` 的记录：别人的动作链里带供应商报价。
+
+### D-006.8 `httpx` 提到运行期依赖
+
+网关要发 HTTP 请求，它不只是测试依赖。原先只在 `dev` 组里。
+
+### D-006.9 冒烟脚本改用 Python，不再用 PowerShell 发中文 body
+
+PowerShell 5.1 的 `Invoke-WebRequest -Body <string>` 会按 ANSI 编码发出去，
+服务端收到乱码 JSON → 意图识别全部落空 → 冒烟看起来"全走兜底"，实际是测量工具坏了。
+一次性脚本放 `backend/.scratch/`（已被 `.gitignore` 覆盖），跑法与 pytest 同栈（httpx）。
+
+---
+

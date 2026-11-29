@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, finance, inventory, masterdata, meta, org, purchase
+from app.api.v1 import (
+    assistant,
+    auth,
+    finance,
+    inventory,
+    masterdata,
+    meta,
+    org,
+    purchase,
+)
 
 api_router = APIRouter()
 api_router.include_router(meta.router, prefix="/meta", tags=["meta"])
@@ -14,3 +23,4 @@ api_router.include_router(masterdata.router, prefix="/md", tags=["masterdata"])
 api_router.include_router(purchase.router, prefix="/purchase", tags=["purchase"])
 api_router.include_router(inventory.router, prefix="/inv", tags=["inventory"])
 api_router.include_router(finance.router, prefix="/fin", tags=["finance"])
+api_router.include_router(assistant.router, prefix="/assistant", tags=["assistant"])
