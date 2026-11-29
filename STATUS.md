@@ -4,38 +4,50 @@
 
 ## 现在在哪
 
-**期一进行中。工程基线 ✅、认证与权限 ✅，下一步做采购链。**
+**期一的后端部分全部完成：工程基线 ✅ / 认证与权限 ✅ / 采购链 ✅。**
 
-仓库 `repo\` 已 `git init`（`main`），远程仓库尚未创建、未 push。
+`docs/phases/phase1.md` 的任务与门槛**全部勾掉**（含备份恢复演练）。
+仓库 `repo\` 已在 `main` 上提交，**远程仓库仍未创建、未 push**；`phase1.md` 尚未封口，
+封口等用户确认。
 
 已完成：
 
-- **工程基线**：PostgreSQL 16.16 + pgvector 0.8.7（容器 `eaw-db`）；FastAPI 0.165 + SQLAlchemy
-  2.0.58 异步 + Alembic 1.20（async env）；配置分层、信封、全局异常、trace_id、日志脱敏；
-  迁移升降真回滚；ruff / mypy strict / pytest / CI workflow 齐全
-- **认证与权限**：PyJWT（固定 alg/iss/aud，强制 6 个 claim）+ httpOnly cookie + CSRF 三道
-  （双重提交 / Origin / Fetch-Metadata）+ `token_version` 会话撤销 + 登录限流；
-  组织四表（`enterprise` / `sys_dept` / `sys_role` / `sys_user`）+ 菜单码 `require_menu()`
-  + 数据权限 `apply_scope()`；种子数据 4 部门 / 4 角色 / 4 账号
-- **测试 48 passed**，含越权负向用例（列表 / 详情 / 写操作三类）
+- **工程基线**：PG 16.16 + pgvector 0.8.7（`eaw-db`）；FastAPI 0.165 + SQLAlchemy 2.0.58 异步
+  + Alembic 1.20；配置分层、信封、全局异常、trace_id、日志脱敏；迁移升降真回滚；
+  ruff / mypy strict / pytest / CI workflow
+- **认证与权限**：PyJWT（单算法 + 6 claim 强制）+ httpOnly cookie + CSRF 三道 + `token_version`
+  会话撤销 + 登录限流；组织四表；菜单码 `require_menu()`；数据范围 `apply_scope()` / `ensure_visible()`
+- **采购链**：12 张表（含 `ai_action` / `ai_draft` 空表）；申请→审批→整单收货→库存→应付；
+  撤销收货三条件；`fin_payment` 空表提前建（撤销判定要用）
+- **17 张表、65 个测试全绿**，ruff / mypy strict 干净
 
-未开始：
+未做：
 
-- 采购链 9 张表与三条事务（收货、撤销收货）
-- `ai_action` / `ai_draft` 空表
-- 前端（`frontend/` 只有占位 README；`/api/v1/auth/*` 已可用，可以起步了）
+- **前端一行没有**（`frontend/` 只有占位 README）。按 plan §7，UI 从期二的「待审草稿箱 +
+  AI 动作详情 + 全局浮层」开始；期一本身不含页面任务
+- 远程仓库（GitHub 主 / Gitee 镜像）未建，CI 尚未在 GitHub 跑过
+- 期二全部内容：AI 网关、5–6 个工具、ToolPolicy、草稿确认协议
 
 ## 下一步
 
-1. **采购链表**：`md_supplier`、`md_item`、`pr_request`、`pr_request_item`、`pr_approval`、
-   `pr_receipt`、`pr_receipt_item`、`inv_movement`、`fin_payable`（+ `ai_action`/`ai_draft` 空表）
-2. **三条事务**：提交审批 / 收货（收货+明细+锁物料+库存+流水+应付，同一事务）/ 撤销收货（三条件）
-3. **单号原子发号**：`PR-YYYYMMDD-0001`，禁用 `COUNT(*)+1`
-4. 补采购链的越权负向测试，期一门槛才能全勾
+按 plan §7 期二（100–160h），顺序建议：
+
+1. **网关先行**：`ai/gateway.py` 单出口 + 场景枚举 + 确定性降级（无 key 走规则引擎，动线不变）
+2. **工具与策略**：服务端 registry + `read`/`draft` 双档（`write` 档在代码里 `raise`），
+   5–6 个工具：`query_stock` / `query_supplier` / `query_price_history` /
+   `query_pending_requests` / `draft_purchase_request` / `revise_draft`
+3. **草稿确认协议**：`version` / `expires_at` / `source_snapshot` 比对 / 409 幂等；
+   确认只创建 PR 草稿，不提交审批
+4. **前端起步**：vue-element-plus-admin v2.10.0（锁 commit）→ 登录页 + 待审草稿箱 + diff
+
+期二结束即形成「求职展示版」。
 
 ## 卡点
 
-无技术卡点。
+无技术卡点。两个待办事项等你一句话：
+
+1. **远程仓库**：GitHub 仓库地址给我，我配 `origin` 并 push；Gitee 镜像同理
+2. **`phase1.md` 是否封口**：封口后新内容进 `phase2.md`；不封口就继续在期一文件里补
 
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
@@ -44,17 +56,15 @@
 | 后端 | Python 3.12 + FastAPI + SQLAlchemy 2.0（异步） + Alembic |
 | 数据库 | **PostgreSQL 16 + pgvector，唯一存储，无 SQLite** |
 | 前端 | Vue 3.5 + Vite 6 + Element Plus 2.9，起点 **vue-element-plus-admin v2.10.0（锁 commit）** |
-| Node | 24 LTS，三处锁同版本 |
-| 认证 | PyJWT + httpOnly cookie + CSRF + 会话撤销（**不用 python-jose**） |
-| 会话撤销 | `sys_user.token_version`，**粒度 = 全部设备**（单设备要新表，未做，见 D-004.1） |
+| 认证 | PyJWT + httpOnly cookie + CSRF + 会话撤销；撤销粒度 = **该用户全部设备**（单设备要新表，未做） |
 | P0 范围 | **采购链**：申请 → 单级审批 → 整单收货 → 库存 → 应付 |
-| 库存 | 存余额 `stock_num` + 流水留 `before/after`，每日校验只告警不自动修 |
-| 纠错 | 未付款整单撤销（反向流水 + 应付 void）；部分付款后不自动撤销 |
-| AI 工具 | 期二 5–6 个，**无 write / 无 delete / 无 approve**，策略由服务端 registry 决定 |
-| 草稿 | 客户端只提交 `draft_id + version + idempotency_key`；冲突 409 |
-| DAG / 三单匹配 | 都不做；改「申请—收货—应付核对」 |
+| 库存 | `stock_num` 余额 + 流水 `before/after`，`qty` 恒正、方向由 `type` 定 |
+| 纠错 | 未付款整单撤销（三条件 + 反向流水 + 应付 void）；已付款走贷记 |
+| 收货唯一性 | **部分唯一索引** `WHERE status='posted'`（v1.1 修正，见 D-005.1） |
+| 单号 | PG 序列 `nextval()`，全局递增**不按天重置**（D-005.2） |
+| AI 工具 | 期二 5–6 个，**无 write / 无 delete / 无 approve**，策略由服务端 registry 定 |
+| DAG / 三单匹配 | 都不做 |
 | 工时 | 565 / 700 / 900 三档 |
-| 远程仓库 | **GitHub 为主 + Gitee 国内镜像**（尚未创建） |
 
 ## 环境事实（本机现状）
 
@@ -63,7 +73,7 @@
 | DB 容器 | `eaw-db`（`pgvector/pgvector:pg16`），5432，卷 `eaw-pgdata`；Docker Desktop 需手动启动 |
 | API 端口 | 8000 |
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
+| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 依赖安装 | `uv sync`；镜像 `pypi.tuna.tsinghua.edu.cn` |
-| Docker 镜像 | Hub 直连失败，走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 已知坑 | ①配置文件必须纯 ASCII（D-003.1）②**不要用 shell 改源码**，会把 UTF-8 写成 GBK 乱码（D-004.11） |
+| 测试 | `uv run pytest`（65 条）；`uv run pytest -m "not db"` 不连库 |
+| 已知坑 | ①配置文件必须纯 ASCII（D-003.1）②**不要用 shell 改源码**（D-004.11）③`TRUNCATE` 要显式列表（D-005.6） |
