@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 257 passed，约 261 秒
+   uv run pytest                                  # 全量 258 passed，约 273 秒
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 32 张表 + 5 个序列 + 灌种子）
@@ -34,9 +34,11 @@
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据七段；
-  门槛 5/6 已勾，**剩 1 项未手工验**：并发 409 的界面提示（有测试 `test_ship_twice_is_rejected` 兜着，
-  但没在浏览器里点过两张单抢同一份数据）
+- `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
+  **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
+- ⚠️ **门槛收尾的两个提交只在本地，没推**（`test:` 用例 + `docs:` 落档）。
+  推之前先跑六道门禁；CI 最后一次绿是 `7d07d06`（257 条），推完要重新核实双 job。
+  另：`.scratch/make_reqonly.py` / `prep_marks.py` 是临时验证脚本，**在 .gitignore 里**，不进 Git
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
@@ -61,7 +63,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **24 → 32 张业务表、257 个测试全绿**，ruff / mypy strict（109 文件）干净；前端 `ts:check` 与 `build` 通过
+- **24 → 32 张业务表、258 个测试全绿**，ruff / mypy strict（109 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -247,7 +249,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**257 条**，约 261 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**258 条**，约 273 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 32 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 **16** 条）+ **§6（我自己反复犯的 9 条）**，都踩过 |
