@@ -38,6 +38,7 @@ MOVEMENT_ADJUST: Final = "adjust"
 # 来源单据类型
 REF_RECEIPT_ITEM: Final = "pr_receipt_item"
 REF_SO_ORDER_ITEM: Final = "so_order_item"
+REF_PROD_WORK_ORDER: Final = "prod_work_order"
 
 
 class InventoryMovement(Base, EnterpriseScopedMixin):

@@ -21,7 +21,7 @@ from app.core.db import dispose_engine
 from app.core.errors import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import TraceIdMiddleware
-from app.jobs import crm_recycle
+from app.jobs import agent_scheduler, crm_recycle
 
 logger = get_logger(__name__)
 
@@ -37,7 +37,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.database_url.rsplit("@", 1)[-1],
     )
     crm_recycle.start()
+    agent_scheduler.start()
     yield
+    await agent_scheduler.stop()
     await crm_recycle.stop()
     await dispose_engine()
     logger.info("已关闭，连接池已释放")

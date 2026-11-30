@@ -18,6 +18,9 @@ class Scene(StrEnum):
     SUPPLIER_INSIGHT = "supplier_insight"
     # 草稿解释：为什么这么填（期二下半段接）
     DRAFT_EXPLAIN = "draft_explain"
+    # 智能体晨报：把规则算好的事实写成一段人话。**没有工具可调**——
+    # 它不是"让模型去查"，是"让模型把已经查好的结果说清楚"。
+    AGENT_DIGEST = "agent_digest"
 
 
 # 场景 → 允许使用的工具。**不在表里的场景没有工具可调**（默认拒绝）。
@@ -33,6 +36,7 @@ SCENE_TOOLS: dict[Scene, tuple[str, ...]] = {
     Scene.STOCK_INSIGHT: ("query_stock",),
     Scene.SUPPLIER_INSIGHT: ("query_supplier", "query_price_history"),
     Scene.DRAFT_EXPLAIN: ("revise_draft",),
+    Scene.AGENT_DIGEST: (),
 }
 
 

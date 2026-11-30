@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    agent,
     assistant,
     auth,
     crm,
@@ -13,8 +14,12 @@ from app.api.v1 import (
     kb,
     masterdata,
     meta,
+    notice,
     org,
+    partner,
+    prod,
     purchase,
+    risk,
     sales,
 )
 
@@ -30,3 +35,8 @@ api_router.include_router(assistant.router, prefix="/assistant", tags=["assistan
 api_router.include_router(kb.router, prefix="/kb", tags=["kb"])
 api_router.include_router(crm.router, prefix="/crm", tags=["crm"])
 api_router.include_router(sales.router, prefix="/so", tags=["sales"])
+api_router.include_router(prod.router, prefix="/prod", tags=["prod"])
+api_router.include_router(partner.router, prefix="/partner", tags=["partner"])
+api_router.include_router(risk.router, prefix="/risk", tags=["risk"])
+api_router.include_router(agent.router, prefix="/agent", tags=["agent"])
+api_router.include_router(notice.router, prefix="/notice", tags=["notice"])

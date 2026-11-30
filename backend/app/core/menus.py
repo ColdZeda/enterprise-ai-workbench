@@ -39,6 +39,15 @@ class Menu:
     SO_ORDER: Final = "so:order"
     SO_SHIP: Final = "so:ship"
     SO_REPORT: Final = "so:report"
+    # 生产
+    PROD_WORKORDER: Final = "prod:workorder"
+    # 合伙人（4 个 tab 各一个码；风险不在这里，在待办中心）
+    PARTNER_CONFIG: Final = "partner:config"
+    PARTNER_RULE: Final = "partner:rule"
+    PARTNER_PERFORMANCE: Final = "partner:performance"
+    PARTNER_SETTLE: Final = "partner:settle"
+    # 智能体任务（执行日志走抽屉，不单设码）
+    AGENT_TASK: Final = "agent:task"
 
 
 ALL_MENU_CODES: Final = (
@@ -61,4 +70,10 @@ ALL_MENU_CODES: Final = (
     Menu.SO_ORDER,
     Menu.SO_SHIP,
     Menu.SO_REPORT,
+    Menu.PROD_WORKORDER,
+    Menu.PARTNER_CONFIG,
+    Menu.PARTNER_RULE,
+    Menu.PARTNER_PERFORMANCE,
+    Menu.PARTNER_SETTLE,
+    Menu.AGENT_TASK,
 )

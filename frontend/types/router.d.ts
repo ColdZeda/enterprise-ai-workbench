@@ -49,6 +49,8 @@ interface RouteMetaCustom extends Record<string | number | symbol, unknown> {
   canTo?: boolean
   permission?: string[]
   menu?: string
+  /** 任一命中即可进入。用于"一个页面多个 tab、每个 tab 一个菜单码"的场景 */
+  menus?: string[]
 }
 
 declare module 'vue-router' {

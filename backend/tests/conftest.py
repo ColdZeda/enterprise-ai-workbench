@@ -51,6 +51,15 @@ async def _cleanup_engine() -> AsyncIterator[None]:
 # 显式列出所有业务表：业务表的 enterprise_id 是普通列（plan §3.5 不建组合外键），
 # 所以 TRUNCATE 的 CASCADE 到不了它们，必须自己点全。
 _ALL_TABLES = (
+    "sys_notice",
+    "agent_exec_log",
+    "agent_task",
+    "biz_risk",
+    "partner_settle_flow",
+    "partner_performance",
+    "partner_settle_rule",
+    "partner_config",
+    "prod_work_order",
     "so_order_item",
     "so_order",
     "crm_follow",
@@ -86,6 +95,7 @@ async def _reset_all_tables(*, with_history: bool) -> None:
             "seq_pr_receipt_no",
             "seq_fin_payment_no",
             "seq_so_order_no",
+            "seq_prod_work_order_no",
         ):
             await session.execute(text(f"ALTER SEQUENCE {sequence} RESTART WITH 1"))
         await seed_demo_data(session, with_history=with_history)

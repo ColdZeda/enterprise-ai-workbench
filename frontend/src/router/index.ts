@@ -307,6 +307,76 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/prod',
+    component: Layout,
+    redirect: '/prod/work-orders',
+    name: 'Prod',
+    meta: {
+      title: '生产',
+      icon: 'vi-ant-design:tool-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'work-orders',
+        component: () => import('@/views/Prod/WorkOrders.vue'),
+        name: 'ProdWorkOrders',
+        meta: {
+          title: '生产工单',
+          icon: 'vi-ant-design:build-outlined',
+          menu: 'prod:workorder'
+        }
+      }
+    ]
+  },
+  {
+    path: '/partner',
+    component: Layout,
+    redirect: '/partner/index',
+    name: 'Partner',
+    meta: {
+      title: '合伙人',
+      icon: 'vi-ant-design:usergroup-add-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'index',
+        component: () => import('@/views/Partner/Index.vue'),
+        name: 'PartnerIndex',
+        meta: {
+          title: '合伙人',
+          icon: 'vi-ant-design:usergroup-add-outlined',
+          // 4 个 tab 各有自己的码，任一命中就能进这一页；页内再逐个显隐 tab
+          menus: ['partner:config', 'partner:rule', 'partner:performance', 'partner:settle']
+        }
+      }
+    ]
+  },
+  {
+    path: '/agent',
+    component: Layout,
+    redirect: '/agent/tasks',
+    name: 'Agent',
+    meta: {
+      title: '智能体',
+      icon: 'vi-carbon:machine-learning-model',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'tasks',
+        component: () => import('@/views/Agent/Tasks.vue'),
+        name: 'AgentTasks',
+        meta: {
+          title: '智能体任务',
+          icon: 'vi-ant-design:robot-outlined',
+          menu: 'agent:task'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',

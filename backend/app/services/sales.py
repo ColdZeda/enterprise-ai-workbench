@@ -35,6 +35,7 @@ from app.models.sales import (
     SalesOrder,
     SalesOrderItem,
 )
+from app.services import partner as partner_service
 from app.services.numbering import business_date, next_no
 
 logger = get_logger(__name__)
@@ -301,6 +302,19 @@ async def ship_order(
 
     order.status = ORDER_SHIPPED
     order.shipped_at = now
+
+    # 出库 = 业绩实现，属于该订单归属人的分成在这里核算（同一事务）。
+    # 没配置合伙人 / 没规则时不算，但会把原因写日志——不静默吞掉（D-016.5）。
+    _, skip_reason = await partner_service.settle_for_order(
+        session,
+        user_id=order.owner_user_id,
+        order_id=order.id,
+        order_no=order.no,
+        total_amount=Decimal(order.total_amount),
+    )
+    if skip_reason:
+        logger.info("订单 %s 未核算分成：%s", order.no, skip_reason)
+
     await session.flush()
     logger.info("销售出库 %s：%s 行", order.no, len(rows))
     return order, len(rows)

@@ -21,6 +21,7 @@ from app.core.principal import Principal
 from app.core.security import TokenError, decode_token
 from app.models.base import DATA_SCOPE_SELF, STATUS_ENABLED
 from app.models.org import Role, User
+from app.models.partner import PartnerConfig
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -30,6 +31,10 @@ async def compute_principal(session: AsyncSession, user: User) -> Principal:
 
     数据范围取**最宽**的那个角色：一个采购员同时是部门主管时，按主管看。
     多角色口径要写死在一处，否则列表和详情会算出不同答案。
+
+    **合伙人分权也在这里并进来**（`plan-changes.md` D-016.3）：
+    参照项目把 `partner_config.menu_codes` / `data_scope` 存进库却从不读，配置页等于摆设。
+    我们的口径是「只放大不缩小」——取 `max(角色, 合伙人)`，菜单码求并集。
     """
     codes: set[str] = set()
     data_scope = DATA_SCOPE_SELF
@@ -41,6 +46,16 @@ async def compute_principal(session: AsyncSession, user: User) -> Principal:
         for role in result.scalars().all():
             codes.update(parse_code_list(role.menu_codes))
             data_scope = max(data_scope, role.data_scope)
+
+    partner = (
+        await session.execute(
+            select(PartnerConfig).where(PartnerConfig.user_id == user.id, PartnerConfig.enable == 1)
+        )
+    ).scalar_one_or_none()
+    if partner is not None:
+        codes.update(parse_code_list(partner.menu_codes))
+        data_scope = max(data_scope, partner.data_scope)
+
     return Principal(
         user_id=user.id,
         username=user.username,

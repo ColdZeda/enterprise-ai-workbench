@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElCard, ElEmpty, ElSkeleton, ElTag, ElButton, ElTable, ElTableColumn } from 'element-plus'
+import {
+  ElCard,
+  ElEmpty,
+  ElSkeleton,
+  ElTag,
+  ElButton,
+  ElMessage,
+  ElTable,
+  ElTableColumn
+} from 'element-plus'
 import dayjs from 'dayjs'
 import { useUserStore } from '@/store/modules/user'
 import { getLowStockApi, type ItemInfo } from '@/api/inventory'
 import { listPayablesApi } from '@/api/finance'
 import { listRequestsApi } from '@/api/purchase'
 import { listDraftsApi, listActionsApi, type ActionItem } from '@/api/assistant'
+import { handleRiskApi, listRisksApi, scanRiskApi, LEVEL_TAG, type RiskInfo } from '@/api/risk'
 
 const userStore = useUserStore()
 
@@ -17,6 +27,9 @@ const pendingDrafts = ref(0)
 const pendingApprovals = ref(0)
 const overduePayables = ref(0)
 const recentActions = ref<ActionItem[]>([])
+const risks = ref<RiskInfo[]>([])
+const riskOpen = ref(0)
+const scanning = ref(false)
 
 const greeting = computed(() => {
   const hour = dayjs().hour()
@@ -46,6 +59,44 @@ const canStock = computed(() => userStore.hasMenu('inv:stock'))
 const canPurchase = computed(() => userStore.hasMenu('purchase:request'))
 const canPayable = computed(() => userStore.hasMenu('fin:payable'))
 const canAssistant = computed(() => userStore.hasMenu('workbench:todo'))
+/** 风险区跟着待办中心走——它只有这一个权威入口（plan 附录 A） */
+const canRisk = computed(() => userStore.hasMenu('workbench:todo'))
+
+const loadRisks = async () => {
+  try {
+    const res = await listRisksApi({ status: 'open', page: 1, page_size: 6 })
+    risks.value = res.data?.items ?? []
+    riskOpen.value = res.data?.total ?? 0
+  } catch {
+    risks.value = []
+  }
+}
+
+const scanNow = async () => {
+  scanning.value = true
+  try {
+    const res = await scanRiskApi()
+    const data = res.data
+    ElMessage.success(
+      `扫描完成：扫到 ${data?.found ?? 0} 条，新增 ${data?.created ?? 0} 条，自动收口 ${data?.closed ?? 0} 条`
+    )
+    await loadRisks()
+  } catch (error) {
+    ElMessage.error((error as Error).message || '扫描失败')
+  } finally {
+    scanning.value = false
+  }
+}
+
+const handleRisk = async (row: RiskInfo) => {
+  try {
+    await handleRiskApi(row.id, 'handled')
+    ElMessage.success('已标记处置')
+    await loadRisks()
+  } catch (error) {
+    ElMessage.error((error as Error).message || '操作失败')
+  }
+}
 
 /** 每个块只在有权限时才请求——没权限的接口会 403，不该让用户看到红条 */
 const load = async () => {
@@ -101,6 +152,10 @@ const load = async () => {
       )
     }
 
+    if (canRisk.value) {
+      tasks.push(loadRisks())
+    }
+
     await Promise.allSettled(tasks)
   } finally {
     loading.value = false
@@ -150,9 +205,35 @@ const statusTag = (status: string) => {
             <span class="wb__num">{{ overduePayables }}</span>
             <span class="wb__label">逾期应付</span>
           </div>
+          <div v-if="canRisk" class="wb__stat wb__stat--danger">
+            <span class="wb__num">{{ riskOpen }}</span>
+            <span class="wb__label">待处置风险</span>
+          </div>
         </div>
 
         <div class="wb__cols">
+          <ElCard v-if="canRisk" shadow="never" class="wb__card">
+            <template #header>
+              <div class="wb__card-head">
+                <span>风险预警</span>
+                <ElButton link type="primary" size="small" :loading="scanning" @click="scanNow">
+                  跑一次扫描
+                </ElButton>
+              </div>
+            </template>
+            <ElEmpty v-if="risks.length === 0" description="没有待处置的风险" :image-size="70" />
+            <ul v-else class="wb__risks">
+              <li v-for="row in risks" :key="row.id">
+                <ElTag :type="LEVEL_TAG[row.level] || 'info'" size="small" effect="light">
+                  {{ row.level_label }}
+                </ElTag>
+                <span class="wb__risk-title" :title="row.detail">{{ row.title }}</span>
+                <ElButton link type="primary" size="small" @click="handleRisk(row)">
+                  处置
+                </ElButton>
+              </li>
+            </ul>
+          </ElCard>
           <ElCard v-if="canStock" shadow="never" class="wb__card">
             <template #header>
               <div class="wb__card-head">
@@ -321,6 +402,32 @@ const statusTag = (status: string) => {
     margin-left: auto;
     color: var(--el-text-color-placeholder);
     font-size: 12px;
+  }
+
+  &__risks {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 0;
+      font-size: 13px;
+      border-bottom: 1px dashed var(--el-border-color-lighter);
+
+      &:last-child {
+        border-bottom: none;
+      }
+    }
+  }
+
+  &__risk-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 </style>

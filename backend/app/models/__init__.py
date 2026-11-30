@@ -6,12 +6,21 @@
 
 from __future__ import annotations
 
+from app.models.agent import AgentExecLog, AgentTask
 from app.models.ai import AiAction, AiDraft
 from app.models.crm import CrmCustomer, CrmDailyReport, CrmFollow
 from app.models.finance import Payable, Payment
 from app.models.inventory import InventoryMovement
 from app.models.kb import KbChunk, KbDocument
+from app.models.notice import Notice
 from app.models.org import Department, Enterprise, Role, User
+from app.models.partner import (
+    PartnerConfig,
+    PartnerPerformance,
+    PartnerSettleFlow,
+    PartnerSettleRule,
+)
+from app.models.prod import WorkOrder
 from app.models.purchase import (
     Item,
     PurchaseApproval,
@@ -21,11 +30,15 @@ from app.models.purchase import (
     ReceiptItem,
     Supplier,
 )
+from app.models.risk import BizRisk
 from app.models.sales import SalesOrder, SalesOrderItem
 
 __all__ = [
+    "AgentExecLog",
+    "AgentTask",
     "AiAction",
     "AiDraft",
+    "BizRisk",
     "CrmCustomer",
     "CrmDailyReport",
     "CrmFollow",
@@ -35,6 +48,11 @@ __all__ = [
     "Item",
     "KbChunk",
     "KbDocument",
+    "Notice",
+    "PartnerConfig",
+    "PartnerPerformance",
+    "PartnerSettleFlow",
+    "PartnerSettleRule",
     "Payable",
     "Payment",
     "PurchaseApproval",
@@ -47,4 +65,5 @@ __all__ = [
     "SalesOrderItem",
     "Supplier",
     "User",
+    "WorkOrder",
 ]

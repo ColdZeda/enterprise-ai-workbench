@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -22,13 +22,23 @@ from app.core.logging import get_logger, setup_logging
 from app.core.menus import ALL_MENU_CODES, Menu
 from app.core.principal import Principal
 from app.core.security import hash_password
+from app.models.agent import TPL_FOLLOW_REMIND, TPL_RISK_SCAN, TRIGGER_DAILY, AgentTask
 from app.models.base import DATA_SCOPE_ALL, DATA_SCOPE_DEPT, DATA_SCOPE_SELF
 from app.models.crm import CrmCustomer
 from app.models.finance import Payable
 from app.models.org import Department, Enterprise, Role, User
+from app.models.partner import (
+    PARTNER_BUSINESS,
+    SETTLE_BY_ORDER,
+    SETTLE_BY_PERFORMANCE,
+    PartnerConfig,
+    PartnerSettleRule,
+)
+from app.models.prod import WorkOrder
 from app.models.purchase import Item, Supplier
 from app.models.sales import ORDER_CONFIRMED, SalesOrder
 from app.schemas.purchase import RequestIn, RequestItemIn
+from app.services.numbering import business_date
 
 logger = get_logger(__name__)
 
@@ -162,6 +172,9 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
             Menu.CRM_DAILY,
             Menu.SO_ORDER,
             Menu.SO_REPORT,
+            # sales01 同时是"业务合伙人"，所以给他业绩与结算两个 tab
+            Menu.PARTNER_PERFORMANCE,
+            Menu.PARTNER_SETTLE,
         ],
         data_scope=DATA_SCOPE_SELF,
     )
@@ -169,7 +182,15 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         session,
         code="warehouse",
         name="仓管",
-        menu_codes=[Menu.TODO, Menu.ITEM, Menu.STOCK, Menu.KB_ASK, Menu.SO_SHIP],
+        menu_codes=[
+            Menu.TODO,
+            Menu.ITEM,
+            Menu.STOCK,
+            Menu.KB_ASK,
+            Menu.SO_SHIP,
+            # 完工入库和收货、出库一样是仓库动作
+            Menu.PROD_WORKORDER,
+        ],
         data_scope=DATA_SCOPE_DEPT,
     )
 
@@ -209,6 +230,9 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
     await _seed_catalog(session)
     await _seed_customers(session)
     await _seed_sales_order(session)
+    await _seed_partner(session)
+    await _seed_work_order(session)
+    await _seed_agent_tasks(session)
     if not with_history:
         return {"depts": 4, "roles": 4, "users": 4}
     counts = await _seed_history(session, operator_id=1)
@@ -468,6 +492,130 @@ async def _seed_sales_order(session: AsyncSession) -> None:
         remark="演示单：已确认，等仓管出库",
     )
     order.status = ORDER_CONFIRMED
+    await session.commit()
+
+
+# ------------------------------------------------------------------ 3C：合伙人 / 工单 / 智能体
+
+
+async def _seed_partner(session: AsyncSession) -> None:
+    """把 `sales01` 标成业务合伙人，并给他配两条分利规则。
+
+    `menu_codes` 故意留空、`data_scope` 故意是最小档：
+    **不能靠种子改权限**，否则"给某人加合伙人配置就多出菜单"这条行为就验不出来了。
+    """
+    sales = (
+        await session.execute(select(User).where(User.username == "sales01"))
+    ).scalar_one_or_none()
+    if sales is None:
+        return
+
+    exists = (
+        await session.execute(select(PartnerConfig.id).where(PartnerConfig.user_id == sales.id))
+    ).scalar_one_or_none()
+    if exists is None:
+        session.add(
+            PartnerConfig(
+                user_id=sales.id,
+                partner_type=PARTNER_BUSINESS,
+                data_scope=DATA_SCOPE_SELF,
+                menu_codes="",
+                default_ratio=Decimal("5.00"),
+                enable=1,
+                remark="演示：销售即业务合伙人，按订单 5% 分成",
+            )
+        )
+        sales.is_partner = True
+
+    rules = {
+        SETTLE_BY_ORDER: Decimal("5.00"),
+        SETTLE_BY_PERFORMANCE: Decimal("10.00"),
+    }
+    for settle_type, ratio in rules.items():
+        found = (
+            await session.execute(
+                select(PartnerSettleRule.id).where(
+                    PartnerSettleRule.user_id == sales.id,
+                    PartnerSettleRule.settle_type == settle_type,
+                )
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            session.add(
+                PartnerSettleRule(
+                    user_id=sales.id,
+                    settle_type=settle_type,
+                    ratio=ratio,
+                    settle_condition=None,
+                    enable=1,
+                )
+            )
+    await session.commit()
+
+
+async def _seed_work_order(session: AsyncSession) -> None:
+    """一张待完工的工单，归属 `wh01`（仓储部），留给"完工入库"这条动线。
+
+    归属人必须是仓管：数据范围按部门收口，挂在 admin 名下的话 `wh01` 根本看不到。
+    """
+    existing = (await session.execute(select(func.count()).select_from(WorkOrder))).scalar_one()
+    if existing:
+        return
+    warehouse = (
+        await session.execute(select(User).where(User.username == "wh01"))
+    ).scalar_one_or_none()
+    item = (await session.execute(select(Item).where(Item.code == "IT-005"))).scalar_one_or_none()
+    if warehouse is None or item is None:
+        return
+
+    # 延迟导入：seed 被 services 反向引用会形成循环
+    from app.services.prod import create_work_order
+
+    principal = Principal(
+        user_id=warehouse.id,
+        username="wh01",
+        real_name=warehouse.real_name,
+        dept_id=warehouse.dept_id,
+        is_super=False,
+        data_scope=DATA_SCOPE_DEPT,
+    )
+    await create_work_order(
+        session,
+        principal,
+        item_id=item.id,
+        produce_num=Decimal("5"),
+        plan_finish_date=business_date(),
+        remark="演示单：等仓库点完工入库",
+    )
+    await session.commit()
+
+
+async def _seed_agent_tasks(session: AsyncSession) -> None:
+    existing = (await session.execute(select(func.count()).select_from(AgentTask))).scalar_one()
+    if existing:
+        return
+    session.add_all(
+        [
+            AgentTask(
+                agent_name="每日经营风险巡检",
+                template_key=TPL_RISK_SCAN,
+                trigger_type=TRIGGER_DAILY,
+                daily_at=time(8, 0),
+                biz_prompt="指出今天最该先处理的三件事，并说明理由。",
+                enable=1,
+                created_by=1,
+            ),
+            AgentTask(
+                agent_name="客户跟进提醒",
+                template_key=TPL_FOLLOW_REMIND,
+                trigger_type=TRIGGER_DAILY,
+                daily_at=time(9, 0),
+                biz_prompt="提醒销售今天该跟进哪些客户，按紧急程度排序。",
+                enable=1,
+                created_by=1,
+            ),
+        ]
+    )
     await session.commit()
 
 
