@@ -80,6 +80,20 @@ export const KB_REJECT_LABEL: Record<string, string> = {
   no_provider: '当前无法向量检索，关键词也没匹配到'
 }
 
+export interface KbUploadResult {
+  document: KbDocumentInfo
+  created_new_version: boolean
+}
+
+export interface KbVersionInfo {
+  id: number
+  version: number
+  is_current: boolean
+  chunk_count: number
+  vector_status: number
+  created_at: string
+}
+
 export const listKbDocumentsApi = (
   params: { page?: number; page_size?: number } = {}
 ): Promise<IResponse<PageResult<KbDocumentInfo>>> => {
@@ -90,12 +104,20 @@ export const kbDocumentDetailApi = (id: number): Promise<IResponse<KbDocumentDet
   return request.get({ url: `/kb/documents/${id}` })
 }
 
-export const uploadKbDocumentApi = (form: FormData): Promise<IResponse<KbDocumentInfo>> => {
+export const uploadKbDocumentApi = (form: FormData): Promise<IResponse<KbUploadResult>> => {
   return request.post({ url: '/kb/documents', data: form })
 }
 
 export const reindexKbDocumentApi = (id: number): Promise<IResponse<unknown>> => {
   return request.post({ url: `/kb/documents/${id}/reindex` })
+}
+
+export const listKbVersionsApi = (id: number): Promise<IResponse<KbVersionInfo[]>> => {
+  return request.get({ url: `/kb/documents/${id}/versions` })
+}
+
+export const restoreKbVersionApi = (id: number): Promise<IResponse<KbDocumentInfo>> => {
+  return request.post({ url: `/kb/documents/${id}/restore` })
 }
 
 export const askKbApi = (question: string): Promise<IResponse<KbAnswer>> => {

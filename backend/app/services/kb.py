@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -46,11 +46,14 @@ async def create_document(
     data: bytes,
     perm_scope: str = PERM_ALL,
     perm_targets: list[int] | None = None,
-) -> KbDocument:
+) -> tuple[KbDocument, bool]:
     """解析 + 切片 + 落库。**不含向量化**，向量由 `embed_document` 补。
 
-    `ParseError` 会直接抛给调用方（4xx），因为"文件根本解析不了"是用户的输入问题，
-    不是系统故障，不该悄悄记成一条失败的文档。
+    同名文档重传的处理：内容哈希没变就**不新增版本**（返回现有版本），
+    变了则版本 +1、旧版置 `is_current=false`。旧版仍然只读可查，可以回滚。
+
+    `ParseError` 会直接抛给调用方（4xx）——"文件根本解析不了"是用户的输入问题，
+    不该悄悄记成一条失败的文档。
     """
     blocks = parse_document(source_name, data)
     chunks = build_chunks(blocks)
@@ -59,6 +62,25 @@ async def create_document(
 
     # 没给标题就用文档自己的 H1，再退回文件名（文件名叫 01-purchase-policy 不好看）
     resolved_title = title.strip() or document_title(blocks[0].text, source_name.rsplit(".", 1)[0])
+    digest = sha256(data).hexdigest()
+
+    previous = (
+        await session.execute(
+            select(KbDocument)
+            .where(KbDocument.title == resolved_title)
+            .order_by(KbDocument.version.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if previous is not None and previous.content_hash == digest and previous.is_current:
+        return previous, False  # 内容没变，不制造新版本
+
+    version = 1 if previous is None else previous.version + 1
+    if previous is not None:
+        await session.execute(
+            update(KbDocument).where(KbDocument.title == resolved_title).values(is_current=False)
+        )
 
     document = KbDocument(
         category=category,
@@ -67,11 +89,13 @@ async def create_document(
         content_type=suffix_of(source_name).lstrip("."),
         file_size=len(data),
         content=_full_text(blocks),
-        content_hash=sha256(data).hexdigest(),
+        content_hash=digest,
         vector_status=VECTOR_PENDING,
         chunk_count=len(chunks),
         perm_scope=perm_scope,
         perm_targets=perm_targets or [],
+        version=version,
+        is_current=True,
         created_by=principal.user_id,
     )
     session.add(document)
@@ -88,7 +112,7 @@ async def create_document(
             for chunk in chunks
         ]
     )
-    return document
+    return document, True
 
 
 async def _mark_failed(document_id: int, reason: str) -> None:
@@ -174,9 +198,12 @@ async def ingest_document(
     data: bytes,
     perm_scope: str = PERM_ALL,
     perm_targets: list[int] | None = None,
-) -> KbDocument:
-    """上传入口：落库 + 向量化。`session` 只用于事务 A，向量化自己开事务。"""
-    document = await create_document(
+) -> tuple[KbDocument, bool]:
+    """上传入口：落库 + 向量化。`session` 只用于事务 A，向量化自己开事务。
+
+    返回 `(文档, 是否新建了版本)`；内容没变时复用现有版本、不重灌向量。
+    """
+    document, created = await create_document(
         session,
         principal,
         title=title,
@@ -187,6 +214,9 @@ async def ingest_document(
         perm_targets=perm_targets,
     )
     document_id = document.id
+    if not created:
+        return document, False
+
     # 先把文档本身提交掉，再去做模型调用；否则向量化期间文档一直不可见
     await session.commit()
     await embed_document(document_id)
@@ -195,4 +225,22 @@ async def ingest_document(
     assert refreshed is not None
     # 向量化是在**别的会话**里回写的，本会话里的实例还是旧快照，必须显式刷新
     await session.refresh(refreshed)
-    return refreshed
+    return refreshed, True
+
+
+async def restore_version(
+    session: AsyncSession, document_id: int
+) -> KbDocument | None:
+    """把指定版本恢复为当前版本：同名的其他版本一律 `is_current=false`。
+
+    切片不重建、向量不重算——每个版本有自己的切片，切回来就是它自己那套。
+    """
+    target = await session.get(KbDocument, document_id)
+    if target is None:
+        return None
+    await session.execute(
+        update(KbDocument).where(KbDocument.title == target.title).values(is_current=False)
+    )
+    target.is_current = True
+    await session.flush()
+    return target

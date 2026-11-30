@@ -23,10 +23,12 @@ import {
   KB_VECTOR_STATUS_LABEL,
   kbDocumentDetailApi,
   listKbDocumentsApi,
+  listKbVersionsApi,
   reindexKbDocumentApi,
+  restoreKbVersionApi,
   uploadKbDocumentApi
 } from '@/api/kb'
-import type { KbDocumentDetail, KbDocumentInfo } from '@/api/kb'
+import type { KbDocumentDetail, KbDocumentInfo, KbVersionInfo } from '@/api/kb'
 
 const loading = ref(false)
 const rows = ref<KbDocumentInfo[]>([])
@@ -37,6 +39,7 @@ const pageSize = ref(10)
 const detailVisible = ref(false)
 const detail = ref<KbDocumentDetail | null>(null)
 const detailLoading = ref(false)
+const versions = ref<KbVersionInfo[]>([])
 
 const uploadVisible = ref(false)
 const uploading = ref(false)
@@ -81,11 +84,14 @@ async function submitUpload() {
   uploading.value = true
   try {
     const res = await uploadKbDocumentApi(body)
-    const data = res.data
-    if (data?.vector_status === 2) {
+    const payload = res.data
+    const data = payload?.document
+    if (payload?.created_new_version === false) {
+      ElMessage.info('内容没有变化，未生成新版本')
+    } else if (data?.vector_status === 2) {
       ElMessage.warning(`文档已入库，但向量化失败：${data.vector_error ?? '未知原因'}`)
     } else {
-      ElMessage.success(`已入库，切出 ${data?.chunk_count ?? 0} 块`)
+      ElMessage.success(`已入库 v${data?.version ?? 1}，切出 ${data?.chunk_count ?? 0} 块`)
     }
     uploadVisible.value = false
     form.value = { title: '', category: 'policy', perm_scope: 'all' }
@@ -101,12 +107,23 @@ async function openDetail(row: KbDocumentInfo) {
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
+  versions.value = []
   try {
     const res = await kbDocumentDetailApi(row.id)
     detail.value = res.data ?? null
+    const versionRes = await listKbVersionsApi(row.id)
+    versions.value = versionRes.data ?? []
   } finally {
     detailLoading.value = false
   }
+}
+
+async function restoreVersion(version: KbVersionInfo) {
+  const res = await restoreKbVersionApi(version.id)
+  const restored = res.data
+  ElMessage.success(`已回滚到 v${restored?.version ?? version.version}`)
+  detailVisible.value = false
+  await loadList()
 }
 
 async function reindex(row: KbDocumentInfo) {
@@ -118,6 +135,15 @@ async function reindex(row: KbDocumentInfo) {
 }
 
 const hasRows = computed(() => rows.value.length > 0)
+
+/** 切片里存的是原文（带 markdown 标记），展示时剥掉，和问答页保持一致 */
+function plain(text: string): string {
+  return text
+    .replace(/^>\s?/gm, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+}
 
 onMounted(loadList)
 </script>
@@ -133,6 +159,9 @@ onMounted(loadList)
       <el-table v-loading="loading" :data="rows" empty-text="还没有文档，先上传一份">
         <el-table-column prop="title" label="标题" min-width="180" />
         <el-table-column prop="category_label" label="分类" width="90" />
+        <el-table-column label="版本" width="80">
+          <template #default="{ row }">v{{ row.version }}</template>
+        </el-table-column>
         <el-table-column prop="chunk_count" label="切片" width="80" />
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
@@ -210,13 +239,24 @@ onMounted(loadList)
             {{ detail.chunk_count }} 块 · {{ detail.category_label }} · {{ detail.source_name }}
           </div>
         </div>
+        <div v-if="versions.length > 1" class="versions">
+          <div class="versions-title">历史版本（只有当前版本参与问答）</div>
+          <div v-for="item in versions" :key="item.id" class="version-row">
+            <span class="version-no">v{{ item.version }}</span>
+            <span class="tip">{{ item.chunk_count }} 块</span>
+            <el-tag v-if="item.is_current" size="small" type="success">当前</el-tag>
+            <el-button v-else link type="primary" @click="restoreVersion(item)">
+              回滚到此版本
+            </el-button>
+          </div>
+        </div>
         <div v-for="chunk in detail?.chunks ?? []" :key="chunk.id" class="chunk">
           <div class="chunk-path">
             #{{ chunk.ordinal }} {{ chunk.section_path || '（无章节）' }}
             <el-tag v-if="chunk.embedded" size="small" type="success">已向量化</el-tag>
             <el-tag v-else size="small" type="info">无向量</el-tag>
           </div>
-          <div class="chunk-text">{{ chunk.text }}</div>
+          <div class="chunk-text">{{ plain(chunk.text) }}</div>
         </div>
       </div>
     </el-drawer>
@@ -247,6 +287,26 @@ onMounted(loadList)
 }
 .detail-head {
   margin-bottom: 12px;
+}
+.versions {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  background: #f5f7fa;
+  border-radius: 4px;
+}
+.versions-title {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 6px;
+}
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+.version-no {
+  font-weight: 600;
 }
 .detail-title {
   font-size: 15px;

@@ -52,6 +52,22 @@ class DocumentDetailOut(DocumentOut):
     chunks: list[ChunkOut] = []
 
 
+class VersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    version: int
+    is_current: bool
+    chunk_count: int
+    vector_status: int
+    created_at: datetime
+
+
+class UploadResultOut(BaseModel):
+    document: DocumentOut
+    created_new_version: bool
+
+
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=200)
 

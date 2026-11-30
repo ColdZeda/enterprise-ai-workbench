@@ -57,7 +57,8 @@ async def _upload(client: AsyncClient, *, title: str = "采购管理办法") -> 
         "/api/v1/kb/documents", files=files, data=data, headers={"X-CSRF-Token": csrf_token(client)}
     )
     assert response.status_code == 200, response.text
-    return response.json()["data"]
+    # 上传返回 {document, created_new_version}
+    return response.json()["data"]["document"]
 
 
 async def test_upload_list_and_detail(

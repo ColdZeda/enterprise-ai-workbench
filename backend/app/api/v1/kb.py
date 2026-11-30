@@ -26,8 +26,10 @@ from app.schemas.kb import (
     DocumentDetailOut,
     DocumentOut,
     HitOut,
+    UploadResultOut,
+    VersionOut,
 )
-from app.services.kb import embed_document, ingest_document
+from app.services.kb import embed_document, ingest_document, restore_version
 
 router = APIRouter()
 
@@ -72,7 +74,7 @@ async def upload_document(
         raise BadRequestError(f"不支持的文件类型，仅支持 {'、'.join(SUPPORTED_SUFFIXES)}")
 
     try:
-        document = await ingest_document(
+        document, created = await ingest_document(
             session,
             principal,
             title=title.strip(),
@@ -84,6 +86,42 @@ async def upload_document(
     except ParseError as exc:
         raise BadRequestError(str(exc)) from exc
 
+    return ok(
+        UploadResultOut(
+            document=DocumentOut.model_validate(document), created_new_version=created
+        ).model_dump()
+    )
+
+
+@router.get("/documents/{document_id}/versions", response_model=ApiEnvelope, summary="历史版本")
+async def list_versions(
+    document_id: int, principal: DocAccess, session: SessionDep
+) -> ApiEnvelope:
+    document = await session.get(KbDocument, document_id)
+    if document is None:
+        raise NotFoundError("文档不存在")
+    rows = (
+        (
+            await session.execute(
+                select(KbDocument)
+                .where(KbDocument.title == document.title)
+                .order_by(KbDocument.version.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return ok([VersionOut.model_validate(row).model_dump() for row in rows])
+
+
+@router.post("/documents/{document_id}/restore", response_model=ApiEnvelope, summary="回滚到该版本")
+async def restore_document_version(
+    document_id: int, principal: DocAccess, session: SessionDep
+) -> ApiEnvelope:
+    document = await restore_version(session, document_id)
+    if document is None:
+        raise NotFoundError("文档不存在")
+    await session.commit()
     return ok(DocumentOut.model_validate(document).model_dump())
 
 

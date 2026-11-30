@@ -1,4 +1,4 @@
-"""入库与向量化的测试：两段式事务、失败留痕、批量分批。
+﻿"""入库与向量化的测试：两段式事务、失败留痕、批量分批。
 
 用真实 PostgreSQL（`pytest.mark.db`），因为要验证的是 embedding 列能不能落库、
 状态机是不是真的更新了。
@@ -69,7 +69,7 @@ async def test_title_falls_back_to_h1_then_filename(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: fake)
 
     async with session_scope() as session:
-        document = await create_document(
+        document, _ = await create_document(
             session,
             PRINCIPAL,
             title="",
@@ -83,7 +83,7 @@ async def test_title_falls_back_to_h1_then_filename(monkeypatch: pytest.MonkeyPa
 
 async def test_create_document_leaves_chunks_without_vectors() -> None:
     async with session_scope() as session:
-        document = await create_document(
+        document, _ = await create_document(
             session,
             PRINCIPAL,
             title="采购管理办法",
@@ -112,7 +112,7 @@ async def test_embed_document_writes_vectors_and_marks_done(
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: fake)
 
     async with session_scope() as session:
-        document = await create_document(
+        document, _ = await create_document(
             session,
             PRINCIPAL,
             title="库存细则",
@@ -150,7 +150,7 @@ async def test_embed_failure_is_recorded_not_raised(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: BrokenEmbedder())
 
     async with session_scope() as session:
-        document = await create_document(
+        document, _ = await create_document(
             session,
             PRINCIPAL,
             title="会失败的文档",
@@ -174,7 +174,7 @@ async def test_provider_off_marks_document_failed(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: None)
 
     async with session_scope() as session:
-        document = await create_document(
+        document, _ = await create_document(
             session,
             PRINCIPAL,
             title="没配模型",
@@ -199,7 +199,7 @@ async def test_ingest_document_end_to_end(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: fake)
 
     async with session_scope() as session:
-        document = await ingest_document(
+        document, _ = await ingest_document(
             session,
             PRINCIPAL,
             title="撤销流程",

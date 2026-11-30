@@ -66,7 +66,10 @@ def _visible(statement: Select[Any], principal: Principal) -> Select[Any]:
 
     **`role` 档暂不生效**（`Principal` 里没有角色 id 集合），这类文档对所有人都不可见——
     宁可看不到，也不能越权看到。要做的话得先给 Principal 补 role_ids。
+
+    只检索 `is_current` 的版本：旧版本可以回滚查看，但不参与问答，否则同一段话会出现两个出处。
     """
+    statement = statement.where(KbDocument.is_current.is_(True))
     if principal.sees_all:
         return statement
     dept_id = principal.dept_id

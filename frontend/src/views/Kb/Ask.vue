@@ -104,7 +104,7 @@ function sectionOf(hit: KbHit): string {
       </template>
 
       <template v-else>
-        <div class="answer">{{ plain(result.answer) }}</div>
+        <div class="answer">{{ plain(result.answer ?? '') }}</div>
         <div class="answer-meta">
           依据 {{ result.hits.length }} 条 · 拒答阈值 {{ result.threshold }}
         </div>

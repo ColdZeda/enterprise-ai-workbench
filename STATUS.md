@@ -12,7 +12,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 158 passed，约 120 秒
+   uv run pytest                                  # 全量 168 passed，约 140 秒
    ```
 4. 起两个服务（开发时要两个终端）：
    ```powershell
@@ -24,7 +24,7 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 开工。** 现在在 3A-1 的中段。
+**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 完成（待验收）。**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
@@ -33,7 +33,7 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **158 测试**）
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **168 测试**）
 + frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
@@ -49,7 +49,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **19 张表、158 个测试全绿**，ruff / mypy strict（76 文件）干净；前端 `ts:check` 与 `build` 通过
+- **19 张表、168 个测试全绿**，ruff / mypy strict（78 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -77,8 +77,9 @@
 3. ~~检索服务~~ ✅ 向量召回 20 → 精排 → 阈值 0.5 判拒答 → 引用带 `section_path`
 4. ~~HTTP 接口~~ ✅ `/kb/documents`（上传 / 列表 / 详情 / 重灌）、`/kb/ask`；菜单码已进种子
 5. ~~前端两页~~ ✅ 文档管理（上传 + 切片抽屉 + 重灌）+ 问答页（引用可展开）；**已在真实浏览器点过**
-6. **版本恢复**（同名重传 → 新版本，旧版只读）——3A-1 的最后一块
-7. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
+6. ~~版本恢复~~ ✅ 同名重传 → 版本 +1、旧版 `is_current=false` 且只读；内容没变不造版本；可一键回滚；**旧版本不参与问答**
+7. **3A-1 验收**（出口：能问答且能拒答、引用可展开，已具备）→ 在 `phase3.md` 勾选并封口 3A-1
+8. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
 > `uv run python .scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
@@ -147,7 +148,8 @@
 | 测试 | `tests/test_kb_*.py` | **新增 56 个用例**（provider 20 / 切片 11 / 解析 10 / 入库 5 / 存储 4 / 检索 6），一律不需要真模型 |
 | 接口 | `backend/app/api/v1/kb.py` | 上传（限 10 MB）/ 列表 / 详情（带切片）/ 单文档重灌 / 问答；`kb:doc` `kb:ask` 两个菜单码 |
 | 前端 | `frontend/src/views/Kb/` | 文档管理（上传 + 切片抽屉 + 重灌向量）、问答页（拒答提示 + 命中可展开） |
-| 真机证据 | `docs/evidence/phase3/kb-{documents,ask}.png` | 浏览器点过：6 篇语料入库、切片抽屉、问答带引用；截图暴露的 4 个显示问题已修 |
+| 真机证据 | `docs/evidence/phase3/kb-{documents,ask,versions}.png` | 浏览器点过：6 篇语料入库、切片抽屉、问答带引用、历史版本回滚；截图暴露的 5 个显示问题已修 |
+| 版本恢复 | `app/services/kb.py` / `POST /kb/documents/{id}/restore` | 同名重传按内容哈希判重（没变不造版本）；旧版只读可回滚；**检索只认 `is_current`** |
 
 ## 卡点
 
@@ -179,6 +181,6 @@
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**158 条**，约 120 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**168 条**，约 135 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 12 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
