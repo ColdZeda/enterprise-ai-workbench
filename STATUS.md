@@ -47,10 +47,10 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `204bb26` 双 job 全绿**（[run 46503842611](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46503842611)）：
-backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **270 测试**，4 分 10 秒）
+**CI 在 `a158ad2` 双 job 全绿**（[run 46510223814](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46510223814)）：
+backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **285 测试**，5 分 21 秒）
 + frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，1 分 51 秒）。
-上一个绿是 `9090280`（258 测试）；再往前 `440456f` / `e961d69` / `731f619` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，
+上一个绿是 `204bb26`（270 测试）；再往前 `9090280`（258）/ `440456f` / `e961d69` / `731f619` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，
 红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
 `scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
 **以后门禁命令照抄 `ci.yml`，不自己缩范围**。
