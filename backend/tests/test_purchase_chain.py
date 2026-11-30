@@ -15,7 +15,7 @@ import pytest
 from app.core.db import session_scope
 from app.core.menus import Menu
 from app.models.finance import Payable, Payment
-from app.models.purchase import Item
+from app.models.purchase import APPROVAL_PENDING, Item, PurchaseRequest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tests.conftest import auth_headers, login
@@ -238,6 +238,52 @@ async def test_version_conflict_returns_409(client: AsyncClient, seeded_purchase
         headers=auth_headers(client),
     )
     assert stale.status_code == 409
+
+
+async def test_two_sessions_submit_same_version_only_one_takes_effect(
+    client: AsyncClient, second_client: AsyncClient, seeded_purchase: None
+) -> None:
+    """两个会话拿**同一个 version** 提交同一张草稿，只有一次生效、版本只前进一次。
+
+    **这条不是"真并发"用例，别当它是。** 实测过：把 `get_request(for_update=True)` 的
+    `with_for_update()` 摘掉再跑，本用例**照样通过**——在这套 ASGI 测试栈上，两条请求的
+    交叠窗口比本地库的提交还短，第二个事务读到的已经是 `pending`，于是被状态检查拦下。
+    所以它守的是**结果不变量**（不能两个都成功、版本不能跳两格），不是"并发交错"。
+
+    真并发安全靠的是结构：`get_request(..., for_update=True)` 的 `SELECT ... FOR UPDATE`
+    把第二个事务串行化，它重新读到的是提交后的行。这一点只能靠代码指认 + 评审，
+    靠这条断言证明不了。为何写不真、后续怎么补，见 `docs/candidates.md`。
+
+    顺带记一笔现状：落败的那一个拿到的是「只有草稿可以提交审批」，不是「单据已变化」。
+    因为 `submit_request()` 先判状态、再判版本。两句话都是 409、都成立，
+    本期不动业务逻辑，只把行为写进断言。
+    """
+    import asyncio
+
+    await login(client, "buyer01")
+    await login(second_client, "buyer01")
+    request = await _create_request(client)
+    rid = request["id"]
+    version = request["version"]
+    url = f"/api/v1/purchase/requests/{rid}/submit"
+
+    results = await asyncio.gather(
+        client.post(url, json={"version": version}, headers=auth_headers(client)),
+        second_client.post(url, json={"version": version}, headers=auth_headers(second_client)),
+        return_exceptions=True,
+    )
+    codes = sorted(r.status_code for r in results if hasattr(r, "status_code"))
+    assert codes == [200, 409], f"期望一成一败，实际 {codes}"
+
+    loser = next(r for r in results if getattr(r, "status_code", None) == 409)
+    message = loser.json()["message"]
+    assert "草稿" in message or "已变化" in message, message
+
+    async with session_scope() as session:
+        row = await session.get(PurchaseRequest, rid)
+    assert row is not None
+    assert row.approval_status == APPROVAL_PENDING
+    assert row.version == 1, "版本只能前进一次；出现 2 说明两边都提交成功了"
 
 
 async def test_reject_requires_comment_then_reopen(
