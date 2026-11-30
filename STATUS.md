@@ -40,12 +40,13 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `731f619` 双 job 全绿**（[run 46460883238](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46460883238)）：
-backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **208 测试**）
-+ frontend 7 步全过（锁定安装 / vue-tsc / 生产构建）。
-⚠️ 此前 **`37e0b74`–`3ff26d3` 连续 10 次是红的**，红在 `backend: ruff lint`：CI 查整个 `backend/`
-（含 `scripts/`），我本地只查 `app tests`，`scripts/probe_kb_*.py` 里 4 个问题一直没暴露。
-根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——**以后门禁命令照抄 `ci.yml`，不自己缩范围**。
+**CI 在 `7d07d06` 双 job 全绿**（[run 46474972911](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46474972911)）：
+backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **257 测试**）
++ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建）。
+此前 `e961d69` / `731f619` 也都是绿的；再往前 **`37e0b74`–`3ff26d3` 连续 10 次红**，
+红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
+`scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
+**以后门禁命令照抄 `ci.yml`，不自己缩范围**。
 
 已完成：
 
