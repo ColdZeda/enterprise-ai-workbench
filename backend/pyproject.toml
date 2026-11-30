@@ -22,6 +22,7 @@ dependencies = [
     "python-multipart>=0.0.20,<1.0",
     # Windows 与 python:3.12-slim 都不带 IANA 时区库，zoneinfo 需要它
     "tzdata>=2024.1",
+    "pgvector>=0.5.1",
 ]
 
 # 可选依赖：知识库本地向量化 / 精排（dev 用；生产走 API，CI 不装这一组）。

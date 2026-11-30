@@ -9,6 +9,7 @@ from __future__ import annotations
 from app.models.ai import AiAction, AiDraft
 from app.models.finance import Payable, Payment
 from app.models.inventory import InventoryMovement
+from app.models.kb import KbChunk, KbDocument
 from app.models.org import Department, Enterprise, Role, User
 from app.models.purchase import (
     Item,
@@ -27,6 +28,8 @@ __all__ = [
     "Enterprise",
     "InventoryMovement",
     "Item",
+    "KbChunk",
+    "KbDocument",
     "Payable",
     "Payment",
     "PurchaseApproval",

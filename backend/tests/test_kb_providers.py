@@ -118,9 +118,7 @@ async def test_local_embedder_empty_input_skips_model() -> None:
 
 
 async def test_local_embedder_dimension_mismatch() -> None:
-    embedder = LocalEmbedder(
-        model="fake", dim=4, device="cpu", loader=lambda: FakeEncoder(dim=3)
-    )
+    embedder = LocalEmbedder(model="fake", dim=4, device="cpu", loader=lambda: FakeEncoder(dim=3))
     with pytest.raises(DimensionMismatch, match="配置是 4 维"):
         await embedder.embed(["甲"])
 

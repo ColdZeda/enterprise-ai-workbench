@@ -187,9 +187,7 @@ class RemoteEmbedder:
             raise ProviderUnavailable("向量化返回体不合法：缺少 data[].embedding") from exc
 
         if len(vectors) != len(texts):
-            raise ProviderUnavailable(
-                f"向量化返回 {len(vectors)} 条，请求了 {len(texts)} 条"
-            )
+            raise ProviderUnavailable(f"向量化返回 {len(vectors)} 条，请求了 {len(texts)} 条")
         return check_dim(vectors, self.dim, self.name)
 
 

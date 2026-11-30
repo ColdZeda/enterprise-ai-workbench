@@ -27,6 +27,9 @@ class Menu:
     STOCK: Final = "inv:stock"
     # 财务
     PAYABLE: Final = "fin:payable"
+    # 知识库
+    KB_DOC: Final = "kb:doc"
+    KB_ASK: Final = "kb:ask"
 
 
 ALL_MENU_CODES: Final = (
@@ -40,4 +43,6 @@ ALL_MENU_CODES: Final = (
     Menu.PURCHASE_APPROVE,
     Menu.STOCK,
     Menu.PAYABLE,
+    Menu.KB_DOC,
+    Menu.KB_ASK,
 )

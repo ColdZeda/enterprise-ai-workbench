@@ -51,6 +51,8 @@ async def _cleanup_engine() -> AsyncIterator[None]:
 # 显式列出所有业务表：业务表的 enterprise_id 是普通列（plan §3.5 不建组合外键），
 # 所以 TRUNCATE 的 CASCADE 到不了它们，必须自己点全。
 _ALL_TABLES = (
+    "kb_chunk",
+    "kb_document",
     "inv_movement",
     "fin_payment",
     "fin_payable",
