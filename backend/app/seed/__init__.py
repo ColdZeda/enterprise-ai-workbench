@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -23,6 +23,7 @@ from app.core.menus import ALL_MENU_CODES, Menu
 from app.core.principal import Principal
 from app.core.security import hash_password
 from app.models.base import DATA_SCOPE_ALL, DATA_SCOPE_DEPT, DATA_SCOPE_SELF
+from app.models.crm import CrmCustomer
 from app.models.finance import Payable
 from app.models.org import Department, Enterprise, Role, User
 from app.models.purchase import Item, Supplier
@@ -152,7 +153,13 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         session,
         code="sales",
         name="销售",
-        menu_codes=[Menu.TODO],
+        menu_codes=[
+            Menu.TODO,
+            Menu.CRM_CUSTOMER,
+            Menu.CRM_PUBLIC,
+            Menu.CRM_FOLLOW,
+            Menu.CRM_DAILY,
+        ],
         data_scope=DATA_SCOPE_SELF,
     )
     role_wh = await _ensure_role(
@@ -197,6 +204,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
     logger.info("组织数据写入完成")
 
     await _seed_catalog(session)
+    await _seed_customers(session)
     if not with_history:
         return {"depts": 4, "roles": 4, "users": 4}
     counts = await _seed_history(session, operator_id=1)
@@ -327,6 +335,82 @@ async def _seed_catalog(session: AsyncSession) -> None:
         exists = await session.execute(select(Item.id).where(Item.code == raw["code"]))
         if exists.scalar_one_or_none() is None:
             session.add(Item(**raw))
+    await session.commit()
+
+
+# ------------------------------------------------------------------ CRM
+
+
+def _crm_demo_customers(sales_user_id: int, sales_dept_id: int) -> list[dict[str, object]]:
+    """四个客户，覆盖 CRM 的三个动线。
+
+    `王销售` 手上两个：一个刚跟过，一个 40 天没动静——后者就是公海回收要收的对象，
+    所以演示时"跑一次回收"看得到效果，不需要手改数据。
+    """
+    now = datetime.now(UTC)
+    return [
+        {
+            "customer_name": "张伟",
+            "company_name": "杭州明远机械有限公司",
+            "phone": "13800000001",
+            "grade": "A",
+            "tags": "老客户,复购",
+            "owner_user_id": sales_user_id,
+            "dept_id": sales_dept_id,
+            "is_public": False,
+            "contact_time": now - timedelta(days=2),
+            "last_follow_time": now - timedelta(days=2),
+            "next_follow_time": now + timedelta(days=5),
+            "remark": "年度框架协议已签，关注铜件价格波动",
+        },
+        {
+            "customer_name": "李娜",
+            "company_name": "宁波海翔贸易有限公司",
+            "phone": "13800000002",
+            "grade": "B",
+            "tags": "待激活",
+            "owner_user_id": sales_user_id,
+            "dept_id": sales_dept_id,
+            "is_public": False,
+            "contact_time": now - timedelta(days=40),
+            "last_follow_time": now - timedelta(days=40),
+            "remark": "上次报价后就没回音，到期应自动回公海",
+        },
+        {
+            "customer_name": "陈国强",
+            "company_name": "苏州德昌精密制造",
+            "phone": "13800000003",
+            "grade": "C",
+            "owner_user_id": None,
+            "dept_id": None,
+            "is_public": True,
+            "remark": "展会线索，无人认领",
+        },
+        {
+            "customer_name": "周敏",
+            "company_name": "上海联启电子科技",
+            "phone": "13800000004",
+            "grade": "B",
+            "owner_user_id": None,
+            "dept_id": None,
+            "is_public": True,
+            "remark": "上一位销售离职，客户已释放",
+        },
+    ]
+
+
+async def _seed_customers(session: AsyncSession) -> None:
+    sales = (
+        await session.execute(select(User).where(User.username == "sales01"))
+    ).scalar_one_or_none()
+    if sales is None:
+        return
+    for raw in _crm_demo_customers(sales.id, sales.dept_id or 0):
+        exists = await session.execute(
+            select(CrmCustomer.id).where(CrmCustomer.phone == raw["phone"])
+        )
+        if exists.scalar_one_or_none() is None:
+            session.add(CrmCustomer(**raw))
     await session.commit()
 
 

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from app.models.ai import AiAction, AiDraft
+from app.models.crm import CrmCustomer, CrmDailyReport, CrmFollow
 from app.models.finance import Payable, Payment
 from app.models.inventory import InventoryMovement
 from app.models.kb import KbChunk, KbDocument
@@ -24,6 +25,9 @@ from app.models.purchase import (
 __all__ = [
     "AiAction",
     "AiDraft",
+    "CrmCustomer",
+    "CrmDailyReport",
+    "CrmFollow",
     "Department",
     "Enterprise",
     "InventoryMovement",

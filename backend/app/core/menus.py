@@ -30,6 +30,11 @@ class Menu:
     # 知识库
     KB_DOC: Final = "kb:doc"
     KB_ASK: Final = "kb:ask"
+    # CRM
+    CRM_CUSTOMER: Final = "crm:customer"
+    CRM_PUBLIC: Final = "crm:public"
+    CRM_FOLLOW: Final = "crm:follow"
+    CRM_DAILY: Final = "crm:daily"
 
 
 ALL_MENU_CODES: Final = (
@@ -45,4 +50,8 @@ ALL_MENU_CODES: Final = (
     Menu.PAYABLE,
     Menu.KB_DOC,
     Menu.KB_ASK,
+    Menu.CRM_CUSTOMER,
+    Menu.CRM_PUBLIC,
+    Menu.CRM_FOLLOW,
+    Menu.CRM_DAILY,
 )

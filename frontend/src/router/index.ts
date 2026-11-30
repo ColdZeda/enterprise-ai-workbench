@@ -231,6 +231,49 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/crm',
+    component: Layout,
+    redirect: '/crm/customers',
+    name: 'Crm',
+    meta: {
+      title: '客户管理',
+      icon: 'vi-ant-design:team-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'customers',
+        component: () => import('@/views/Crm/Customers.vue'),
+        name: 'CrmCustomers',
+        meta: {
+          title: '客户列表',
+          icon: 'vi-ant-design:contacts-outlined',
+          menu: 'crm:customer'
+        }
+      },
+      {
+        path: 'public',
+        component: () => import('@/views/Crm/PublicPool.vue'),
+        name: 'CrmPublic',
+        meta: {
+          title: '客户公海',
+          icon: 'vi-ant-design:cloud-outlined',
+          menu: 'crm:public'
+        }
+      },
+      {
+        path: 'daily',
+        component: () => import('@/views/Crm/Daily.vue'),
+        name: 'CrmDaily',
+        meta: {
+          title: '销售日报',
+          icon: 'vi-ant-design:form-outlined',
+          menu: 'crm:daily'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',

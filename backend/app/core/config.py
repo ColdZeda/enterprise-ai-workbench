@@ -106,6 +106,12 @@ class Settings(BaseSettings):
     # 最终给用户看几块
     kb_top_k: int = Field(default=5, ge=1, le=20)
 
+    # ---- CRM：公海回收 ----
+    # 闲置超过这么多天，私海客户自动回到公海（跟进 / 联系 / 建档时间取最新那个算起）
+    crm_public_recycle_days: int = Field(default=30, ge=1, le=3650)
+    # 后台多久扫一次；0 = 不启动后台循环（测试与 CI 用），靠手工触发接口验
+    crm_recycle_interval_minutes: int = Field(default=60, ge=0, le=1440)
+
     # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
     # 5173 是 Vite 默认端口，4000 是本项目前端实际端口
     # （改端口必须同步这里，见 plan-changes D-008.4）

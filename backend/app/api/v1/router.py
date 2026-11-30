@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     assistant,
     auth,
+    crm,
     finance,
     inventory,
     kb,
@@ -26,3 +27,4 @@ api_router.include_router(inventory.router, prefix="/inv", tags=["inventory"])
 api_router.include_router(finance.router, prefix="/fin", tags=["finance"])
 api_router.include_router(assistant.router, prefix="/assistant", tags=["assistant"])
 api_router.include_router(kb.router, prefix="/kb", tags=["kb"])
+api_router.include_router(crm.router, prefix="/crm", tags=["crm"])
