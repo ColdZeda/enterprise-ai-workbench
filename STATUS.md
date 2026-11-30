@@ -49,7 +49,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **17 张表、158 个测试全绿**，ruff / mypy strict（72 文件）干净；前端 `ts:check` 与 `build` 通过
+- **19 张表、158 个测试全绿**，ruff / mypy strict（76 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
