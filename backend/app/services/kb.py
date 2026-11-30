@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.logging import get_logger
 from app.core.principal import Principal
-from app.kb.chunking import build_chunks
+from app.kb.chunking import build_chunks, document_title
 from app.kb.embedding import get_embedder
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.parsing import Block, parse_document, suffix_of
@@ -57,9 +57,12 @@ async def create_document(
     if not chunks:
         raise ProviderUnavailable("解析后没有任何可用切片，文件可能是空的或是纯图片")
 
+    # 没给标题就用文档自己的 H1，再退回文件名（文件名叫 01-purchase-policy 不好看）
+    resolved_title = title.strip() or document_title(blocks[0].text, source_name.rsplit(".", 1)[0])
+
     document = KbDocument(
         category=category,
-        title=title,
+        title=resolved_title,
         source_name=source_name,
         content_type=suffix_of(source_name).lstrip("."),
         file_size=len(data),

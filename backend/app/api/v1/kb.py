@@ -75,7 +75,7 @@ async def upload_document(
         document = await ingest_document(
             session,
             principal,
-            title=title.strip() or source_name.rsplit(".", 1)[0],
+            title=title.strip(),
             category=category,
             source_name=source_name,
             data=data,

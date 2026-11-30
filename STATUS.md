@@ -1,4 +1,4 @@
-﻿# STATUS
+# STATUS
 
 > 更新于 2026-11-30。滚动覆盖，不追加历史。目标：10 秒读完。
 
@@ -75,10 +75,13 @@
 1. ~~表 + 迁移~~ ✅ `kb_document` + `kb_chunk` + HNSW（0004，升降都验过）
 2. ~~解析与入库~~ ✅ md/txt/docx/pdf，PDF 记页码，docx 保标题层级
 3. ~~检索服务~~ ✅ 向量召回 20 → 精排 → 阈值 0.5 判拒答 → 引用带 `section_path`
-4. **HTTP 接口**：`/kb/documents` 上传与列表、`/kb/ask`；菜单码 `kb:doc` / `kb:ask` 已在 `menus.py`，**还要进种子授权**
-5. **前端**：知识库管理页 + 问答页（引用抽屉）
-6. 版本恢复（同名重传 → 新版本，旧版只读）
+4. ~~HTTP 接口~~ ✅ `/kb/documents`（上传 / 列表 / 详情 / 重灌）、`/kb/ask`；菜单码已进种子
+5. ~~前端两页~~ ✅ 文档管理（上传 + 切片抽屉 + 重灌）+ 问答页（引用可展开）；**已在真实浏览器点过**
+6. **版本恢复**（同名重传 → 新版本，旧版只读）——3A-1 的最后一块
 7. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
+
+> 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
+> `uv run python .scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
 
 ## 已完成（期二 · 前端）
 
@@ -141,7 +144,10 @@
 | 解析 | `backend/app/kb/parsing.py` | md/txt（含 GBK 回退）、docx（Heading → markdown）、pdf（逐页 + 页码，不做 OCR） |
 | 入库 | `backend/app/services/kb.py` | **两段式**：事务 A 落文档与切片 → **关事务**调模型 → 事务 B 回写向量；失败记 `vector_status=2` 不抛 |
 | 检索与拒答 | `backend/app/kb/search.py` | 召回 20 → 精排 → **阈值 0.5 判拒**；无 provider 退字符二元组关键词检索；文档可见范围 all / dept |
-| 测试 | `tests/test_kb_*.py` | **新增 56 个用例**（provider 20 / 切片 11 / 解析 10 / 入库 5 / 存储 4 / 检索 6），一律不需要真模型
+| 测试 | `tests/test_kb_*.py` | **新增 56 个用例**（provider 20 / 切片 11 / 解析 10 / 入库 5 / 存储 4 / 检索 6），一律不需要真模型 |
+| 接口 | `backend/app/api/v1/kb.py` | 上传（限 10 MB）/ 列表 / 详情（带切片）/ 单文档重灌 / 问答；`kb:doc` `kb:ask` 两个菜单码 |
+| 前端 | `frontend/src/views/Kb/` | 文档管理（上传 + 切片抽屉 + 重灌向量）、问答页（拒答提示 + 命中可展开） |
+| 真机证据 | `docs/evidence/phase3/kb-{documents,ask}.png` | 浏览器点过：6 篇语料入库、切片抽屉、问答带引用；截图暴露的 4 个显示问题已修 |
 
 ## 卡点
 

@@ -42,6 +42,25 @@ const rejectText = computed(() => {
 const degradedText = computed(() =>
   (result.value?.degraded ?? []).map((code) => KB_DEGRADED_LABEL[code] ?? code).join('；')
 )
+
+/**
+ * 切片里保留了原文的 markdown 标记（**加粗**、> 引用、# 标题），直接显示会露出星号。
+ * 展示时剥掉，库里存的仍是原文，引用溯源不受影响。
+ */
+function plain(text: string): string {
+  return text
+    .replace(/^>\s?/gm, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+}
+
+/** 章节路径去掉与文档标题重复的第一段 */
+function sectionOf(hit: KbHit): string {
+  const parts = (hit.section_path || '').split(' > ').filter(Boolean)
+  if (parts[0] === hit.doc_title) parts.shift()
+  return parts.join(' > ') || '（无章节）'
+}
 </script>
 
 <template>
@@ -85,7 +104,7 @@ const degradedText = computed(() =>
       </template>
 
       <template v-else>
-        <div class="answer">{{ result.answer }}</div>
+        <div class="answer">{{ plain(result.answer) }}</div>
         <div class="answer-meta">
           依据 {{ result.hits.length }} 条 · 拒答阈值 {{ result.threshold }}
         </div>
@@ -94,11 +113,11 @@ const degradedText = computed(() =>
           <div v-for="hit in result.hits" :key="hit.chunk_id" class="hit" @click="toggle(hit)">
             <div class="hit-head">
               <span class="hit-title">《{{ hit.doc_title }}》</span>
-              <span class="hit-path">{{ hit.section_path || '（无章节）' }}</span>
+              <span class="hit-path">{{ sectionOf(hit) }}</span>
               <el-tag size="small" type="success">{{ hit.score.toFixed(3) }}</el-tag>
             </div>
-            <div v-if="expanded === hit.chunk_id" class="hit-text">{{ hit.text }}</div>
-            <div v-else class="hit-text hit-clip">{{ hit.text }}</div>
+            <div v-if="expanded === hit.chunk_id" class="hit-text">{{ plain(hit.text) }}</div>
+            <div v-else class="hit-text hit-clip">{{ plain(hit.text) }}</div>
           </div>
         </div>
       </template>

@@ -203,7 +203,6 @@ async def search(
         degraded.append("no_reranker")
 
     best = hits[0]
-    top = hits[: conf.kb_top_k]
     # 没有精排时分数是余弦相似度，量纲和精排概率不同，不能拿同一个阈值判
     if reranker is not None and "rerank_failed" not in degraded:
         if best.score < conf.kb_answer_min_score:
@@ -211,20 +210,25 @@ async def search(
             return Answer(
                 question=question,
                 answer=None,
-                hits=tuple(top),
+                hits=tuple(hits[: conf.kb_top_k]),
                 rejected=True,
                 reason="low_score",
                 degraded=tuple(degraded),
             )
+        # 只有过线的才算"依据"，把 0.07 那种也列出来会误导
+        passed = [hit for hit in hits if hit.score >= conf.kb_answer_min_score]
+        top = (passed or hits)[: conf.kb_top_k]
     elif best.score <= 0:
         return Answer(
             question=question,
             answer=None,
-            hits=tuple(top),
+            hits=tuple(hits[: conf.kb_top_k]),
             rejected=True,
             reason="low_score",
             degraded=tuple(degraded),
         )
+    else:
+        top = hits[: conf.kb_top_k]
 
     return Answer(
         question=question,
@@ -236,13 +240,16 @@ async def search(
     )
 
 
-def _compose(hit: Hit) -> str:
-    """抽取式回答：原文照给，配出处。不编、不改写。
+def _section_of(hit: Hit) -> str:
+    """章节路径去掉与文档标题重复的第一段（"X > 二、…" → "二、…"）。"""
+    parts = [part for part in hit.section_path.split(" > ") if part]
+    if parts and parts[0] == hit.doc_title:
+        parts = parts[1:]
+    return " > ".join(parts)
 
-    这样做的好处是"图上能指到哪一段"这件事永远不会说谎；
-    接大模型改写是后面的事（要过 `ai/gateway`，还得带引用校验）。
-    """
-    where = "《" + hit.doc_title + "》"
-    if hit.section_path:
-        where += " " + hit.section_path
+
+def _compose(hit: Hit) -> str:
+    """抽取式回答：原文照给，配出处。不编、不改写。"""
+    section = _section_of(hit)
+    where = "《" + hit.doc_title + "》" + (f" {section}" if section else "")
     return f"根据 {where}：\n\n{hit.text}"
