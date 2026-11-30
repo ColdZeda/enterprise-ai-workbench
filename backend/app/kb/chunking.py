@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
+from app.kb.parsing import Block
+
 # 目标块长（字符）。500 字对中文约等于 350–450 token，落在 bge 系 512 上下文以内。
 DEFAULT_MAX_CHARS: Final = 500
 # 超长条款按句切时的重叠字数
@@ -156,6 +158,24 @@ def chunk_markdown(
                 chunks.append(Chunk(ordinal=ordinal, text=cleaned, section_path=""))
                 ordinal += 1
     return chunks
+
+
+def build_chunks(blocks: list[Block]) -> list[Chunk]:
+    """把解析出来的块（PDF 每页一块）拼成最终的切片序列。
+
+    PDF 的定位是"第 N 页"，md / txt / docx 是标题链——两者在这里统一成 `section_path`：
+    PDF 把页号垫在前面（"第 3 页 > 附则"），其余原样用标题链。
+    """
+    result: list[Chunk] = []
+    ordinal = 0
+    for block in blocks:
+        for piece in chunk_markdown(block.text):
+            path = piece.section_path
+            if block.page is not None:
+                path = f"第 {block.page} 页" + (f" > {path}" if path else "")
+            result.append(Chunk(ordinal=ordinal, text=piece.text, section_path=path))
+            ordinal += 1
+    return result
 
 
 def document_title(text: str, fallback: str = "") -> str:

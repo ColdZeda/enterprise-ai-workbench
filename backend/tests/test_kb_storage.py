@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 import pytest
 from app.core.db import session_scope
 from app.models.kb import (
@@ -15,10 +17,20 @@ from app.models.kb import (
     KbChunk,
     KbDocument,
 )
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
 pytestmark = pytest.mark.db
+
+# 自己清场：这些用例不经过 `seeded` 夹具，而 `UNIQUE(enterprise_id, title, version)`
+# 会让第二次跑同一用例撞车（"第一次绿、第二次红"是最坑的测试）
+
+
+@pytest.fixture(autouse=True)
+async def _clean_kb_tables() -> AsyncIterator[None]:
+    async with session_scope() as session:
+        await session.execute(text("TRUNCATE kb_chunk, kb_document RESTART IDENTITY CASCADE"))
+    yield
 
 
 def _vector(hot_index: int) -> list[float]:
