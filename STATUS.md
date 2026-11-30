@@ -39,10 +39,10 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `dfe8811` 双 job 全绿**（[run 46449403227](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46449403227)）：
-backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **196 测试**）
+**CI 在 `731f619` 双 job 全绿**（[run 46460883238](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46460883238)）：
+backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **208 测试**）
 + frontend 7 步全过（锁定安装 / vue-tsc / 生产构建）。
-⚠️ **`37e0b74`–`3ff26d3` 连续 10 次是红的**，红在 `backend: ruff lint`：CI 查整个 `backend/`
+⚠️ 此前 **`37e0b74`–`3ff26d3` 连续 10 次是红的**，红在 `backend: ruff lint`：CI 查整个 `backend/`
 （含 `scripts/`），我本地只查 `app tests`，`scripts/probe_kb_*.py` 里 4 个问题一直没暴露。
 根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——**以后门禁命令照抄 `ci.yml`，不自己缩范围**。
 
@@ -59,7 +59,7 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **24 张表、207 个测试全绿**，ruff / mypy strict（88 文件）干净；前端 `ts:check` 与 `build` 通过
+- **24 张表、208 个测试全绿**，ruff / mypy strict（88 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -98,8 +98,9 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 11. 剩下：**3C**（生产工单 + 合伙人 5 tab + 风险扫描 + 智能体任务 + 站内消息）
     → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
 
-> 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
-> `$env:PYTHONPATH='.'` 后跑 `.scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
+> 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
+> `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
+> **`app.seed` 不是重置脚本**，残留单据/库存它修不掉（见 AGENTS §5 #13 / `plan-changes.md` D-015）。
 > **改了 `app/` 下的代码要重启后端**（dev 的 uvicorn 没开 `--reload`），否则跑的还是旧逻辑（见 AGENTS §5 #14）。
 
 ## 已完成（期二 · 前端）
@@ -233,5 +234,6 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
 | 测试 | `uv run pytest`（**208 条**，约 176 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 重灌脚本 | `backend/scripts/reset_demo.py`（清表 + 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 **14** 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
