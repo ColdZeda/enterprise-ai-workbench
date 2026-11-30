@@ -36,16 +36,19 @@
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
-- ⚠️ **门槛收尾的两个提交只在本地，没推**（`test:` 用例 + `docs:` 落档）。
-  推之前先跑六道门禁；CI 最后一次绿是 `7d07d06`（257 条），推完要重新核实双 job。
-  另：`.scratch/make_reqonly.py` / `prep_marks.py` 是临时验证脚本，**在 .gitignore 里**，不进 Git
+- ✅ 门槛收尾的两个提交（`fe65b91` 用例 / `9090280` 落档）**已推双远端**。推前六道门禁：
+  ruff / format / mypy 干净，前端 `ts:check` 与 `build` 过，全量 `pytest` **258 passed**（约 273 秒）
+- ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
+  期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 3 次全量跑、CI 都是绿的，**未复现未定位**，
+  存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
+- 另：`.scratch/make_reqonly.py` / `prep_marks.py` 是临时验证脚本，**在 .gitignore 里**，不进 Git
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `7d07d06` 双 job 全绿**（[run 46474972911](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46474972911)）：
-backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **257 测试**）
-+ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建）。
-此前 `e961d69` / `731f619` 也都是绿的；再往前 **`37e0b74`–`3ff26d3` 连续 10 次红**，
+**CI 在 `9090280` 双 job 全绿**（[run 46494874557](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46494874557)）：
+backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **258 测试**，4 分 31 秒）
++ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，52 秒）。
+上一个绿是 `440456f`；再往前 `e961d69` / `731f619` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，
 红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
 `scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
 **以后门禁命令照抄 `ci.yml`，不自己缩范围**。

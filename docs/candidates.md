@@ -46,6 +46,7 @@
 | **真并发用例** | 已试过一条"两会话同 version 同时提交"，并用变异实验（摘掉 `with_for_update()`）证明**它连行锁都测不出来**——本栈上两条请求的交叠窗口比本地库提交还短，顺序与并发结果相同。要真证交错，得给 service 加可控暂停点（测试钩子）或改用多进程/外部压测。见 `plan-changes.md` D-017.2 |
 | **「编辑草稿」入口** | `updateRequestApi` 已导出但全项目没调用。补上之后，`_check_version()` 里那句「单据已变化（当前版本 N）」才会真正出现在页面上；顺带补齐"草稿可改"的业务闭环（现在只能删了重建） |
 | **无 `md:*` 权限时详情显示 `#1`** | `RequestsList.loadLookups()` 里 `listItemsApi` / `listSuppliersApi` 会 403，被 `Promise.allSettled` 吞掉，于是供应商与物料列退化成 `#1`。可选做法：给这两个下拉加只读豁免（新增菜单码或放开给 `purchase:request`），或在前端拿不到时显示「未知物料」而不是 `#1` |
+| **偶发红：越权用例拿到 401 而不是 403**（2026-12-01） | 全量 `pytest` 4 次里红过 1 次：`test_kb_api.py::test_user_without_menu_is_forbidden` 期望 403，实际 401 `TOKEN_INVALID`「登录状态已失效」。该用例自建 `nokb01`（id=5）后立刻登录，401 只可能来自 `core/deps.py:83` 的 `user.token_version != payload.version`——而两边都读同一个刚插入的行，理论上不该不等。同用例单跑、其后 3 次全量跑、CI 都是绿的，**没复现**。真再红先抓完整断言与库里的 `token_version`，再怀疑 `authenticate()` 的 `commit` 与令牌签发之间读了不同值 |
 
 ## 3A-1 知识库：RAG 取舍与口径
 
