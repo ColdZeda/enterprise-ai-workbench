@@ -532,3 +532,46 @@ plan §12 决定 24：退款是独立的业务事件，不是付款生命周期�
 
 ---
 
+## D-011 3A-1 知识库落地（2026-11-30）
+
+plan §7 的 3A-1 只写到"文档上传/切片/权限/版本恢复/问答/拒答"一行，落地时的决定记在这里。
+**新增两张表属范围级改动**，用户 2026-11-30 明确同意后实施。
+
+### D-011.1 新增 `kb_document` / `kb_chunk`（范围级）
+
+plan §3 的 17 张表清单里没有知识库表。迁移 `0004_kb_tables.py`：
+文档表带 `category` / `perm_scope` / `perm_targets` / `vector_status` / `chunk_count` / `version` / `is_current`；
+切片表带 `ordinal` / `section_path` / `text` / `embedding vector(1024)` / `embedding_model`。
+**改前**：17 张表；**改后**：19 张。
+
+### D-011.2 向量维度锁 1024，写进 DDL
+
+`vector(1024)` 是表结构约束，不是配置项。换 512 / 768 维模型要新迁移 + 全量重灌。
+1024 是 `bge-m3` / `bge-large-zh-v1.5` / `text-embedding-v3` 的共同维度，三档 provider 可以共用一份 DDL。
+
+### D-011.3 provider 三档，prod 不跑精排
+
+`EAW_EMBED_PROVIDER` / `EAW_RERANK_PROVIDER` 各三档：`local` / `remote` / `off`。
+dev 用本地（`bge-m3` + `bge-reranker-v2-m3`，权重复用另一项目），prod 走百炼 API。
+**2C2G 上不跑精排**：实测 758 MB / 10 对 2.9 s（数据在 `candidates.md`），所以 prod 的 rerank 只能 remote 或 off。
+
+### D-011.4 拒答阈值 0.5 来自实测
+
+297 块语料、20 题：可答题精排分 0.876–0.999，不可答题 ≤0.087，阈值定 **0.5**，两端各余 0.38 / 0.41。
+配置项 `EAW_KB_ANSWER_MIN_SCORE`。**换 provider 或语料大改必须重标**，它不是常数。
+
+### D-011.5 问答先做抽取式，不接生成
+
+plan 只要求"能问答且能拒答、引用可展开"。当前答案是命中切片的原文 + 出处，不调模型改写——
+引用不会说谎，也避开"模型改写后引用对不上"。接生成是后续（要走 `ai/gateway` 并做引用校验）。
+
+### D-011.6 四处收窄
+
+- **`role` 可见范围暂不生效**：`Principal` 里没有角色 id 集合，这类文档对所有人不可见（宁可不显示，不越权）。
+- **`off` 档关键词检索是字符二元组**，不是 `jieba + to_tsvector`；语料上千后要换真索引。
+- **PDF 只取文本层**，扫描件直接报错，不做 OCR（2C2G 跑不动 `pdfplumber` / `camelot`）。
+- **种子文档 6 份**（plan §6 写的是 3 份）：评测集需要跨主题的干扰项，3 份分不出"召回没中"和"排序错"。
+
+---
+
+

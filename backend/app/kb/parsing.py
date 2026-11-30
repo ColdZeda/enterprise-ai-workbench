@@ -1,15 +1,8 @@
-"""文档解析：md / txt / docx / pdf → **带定位信息**的文本块。
+"""文档解析：md / txt / docx / pdf → 带定位信息的文本块。
 
-三种格式的差别，以及为什么不做"统一抽纯文本"：
-
-- **md / txt**：原样返回，标题结构交给 `chunk_markdown`（它认 markdown 标题）。
-- **docx**：把 Word 的 Heading 样式**转成 markdown 的 `#`**，这样复用同一个切片器。
-  参照项目用 `mammoth.extractRawText` 抽纯文本，标题层级当场丢掉，引用只能指到文档级。
-- **pdf**：**逐页**抽文本，每页单独一块，引用记"第 N 页"。扫描件没有文本层，直接报错，
-  **不做 OCR**（`pdfplumber` / `camelot` 在 2C2G 上跑不动，记在 candidates）。
-
-解析失败一律抛 `ParseError`，由调用方把 `vector_status` 打成失败并存下原因——
-静默吞掉的后果是"文档看起来传上去了，但怎么问都问不到"，那是最难查的一类 bug。
+docx 把 Word 的 Heading 样式转成 markdown 的 `#`，复用同一个切片器（抽纯文本会丢掉标题层级）。
+pdf 逐页抽、每页一块，引用记"第 N 页"；扫描件直接报错，不做 OCR。
+解析失败抛 `ParseError`，由调用方记进 `vector_status`，不静默吞掉。
 """
 
 from __future__ import annotations
