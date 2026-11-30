@@ -33,6 +33,7 @@ V2 = """# 采购管理办法
 
 
 class FakeEmbedder:
+    kind = "local"
     name = "fake-embedder"
 
     async def embed(self, texts: list[str]) -> list[list[float]]:

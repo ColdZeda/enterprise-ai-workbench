@@ -2,6 +2,7 @@
 
 召回负责别漏，精排负责排对，阈值负责该拒就拒——分不够时 `answer=None`，宁可不答也不编。
 降级链：向量不可用退字符二元组关键词检索，精排不可用退回余弦顺序，都在 `degraded` 里标出来。
+**没有可信的精排分就不出断言式回答**（`rerank_unavailable`）：拒答是安全属性，降级只会更保守。
 """
 
 from __future__ import annotations
@@ -9,13 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.principal import Principal
-from app.kb.embedding import EmbeddingProvider, get_embedder
+from app.kb.embedding import EmbeddingProvider, get_embedder, provider_fingerprint
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.rerank import get_reranker
 from app.models.kb import PERM_ALL, PERM_DEPT, KbChunk, KbDocument
@@ -42,7 +43,8 @@ class Answer:
     answer: str | None
     hits: tuple[Hit, ...] = field(default_factory=tuple)
     rejected: bool = False
-    # no_provider / low_score / no_hits / no_permission
+    # no_provider / no_hits / low_score / vector_failed / provider_mismatch /
+    # no_reranker / rerank_unavailable
     reason: str | None = None
     degraded: tuple[str, ...] = field(default_factory=tuple)
 
@@ -88,6 +90,7 @@ async def _recall_by_vector(
     *,
     recall_k: int,
     embedder: EmbeddingProvider,
+    fingerprint: str,
 ) -> list[Hit]:
     vector = (await embedder.embed([question]))[0]
 
@@ -102,7 +105,7 @@ async def _recall_by_vector(
             distance,
         )
         .join(KbDocument, KbDocument.id == KbChunk.doc_id)
-        .where(KbChunk.embedding.is_not(None), KbChunk.embedding_model == embedder.name)
+        .where(KbChunk.embedding.is_not(None), KbChunk.embedding_model == fingerprint)
     )
     statement = _visible(statement, principal).order_by(distance).limit(recall_k)
 
@@ -149,6 +152,24 @@ async def _recall_by_keyword(
     return [replace(hit, score=round(score, 4)) for score, hit in scored[:recall_k] if score > 0]
 
 
+async def _stale_vector_count(
+    session: AsyncSession, principal: Principal, fingerprint: str
+) -> int:
+    """数一下"别的 provider 算出来的向量"有多少块。
+
+    用来区分两件完全不同的事：库里真的没这东西（`no_hits`），还是换了向量模型、旧向量用不了
+    （`provider_mismatch`）。后者要告诉用户去重灌，而不是报"没有相关内容"。
+    """
+    statement = _visible(
+        select(func.count())
+        .select_from(KbChunk)
+        .join(KbDocument, KbDocument.id == KbChunk.doc_id)
+        .where(KbChunk.embedding.is_not(None), KbChunk.embedding_model != fingerprint),
+        principal,
+    )
+    return int((await session.execute(statement)).scalar_one() or 0)
+
+
 async def search(
     session: AsyncSession,
     principal: Principal,
@@ -169,11 +190,20 @@ async def search(
         hits = await _recall_by_keyword(session, principal, question, recall_k=conf.kb_recall_k)
         reason = "no_provider"
     else:
+        fingerprint = provider_fingerprint(embedder)
         try:
             hits = await _recall_by_vector(
-                session, principal, question, recall_k=conf.kb_recall_k, embedder=embedder
+                session,
+                principal,
+                question,
+                recall_k=conf.kb_recall_k,
+                embedder=embedder,
+                fingerprint=fingerprint,
             )
             reason = None
+            if not hits and await _stale_vector_count(session, principal, fingerprint):
+                degraded.append("provider_mismatch")
+                reason = "provider_mismatch"
         except (ProviderUnavailable, DimensionMismatch) as exc:
             logger.warning("向量召回失败，退关键词检索", extra={"reason": str(exc)})
             degraded.append("vector_failed")
@@ -190,6 +220,7 @@ async def search(
         )
 
     reranker = get_reranker(conf)
+    gated = False
     if reranker is not None:
         candidates = hits[: conf.rerank_top_n]
         try:
@@ -199,29 +230,27 @@ async def search(
                 for hit, score in zip(candidates, scores, strict=True)
             ]
             hits = sorted(reranked, key=lambda hit: hit.score, reverse=True)
+            gated = True
         except ProviderUnavailable as exc:
-            logger.warning("精排失败，按召回顺序返回", extra={"reason": str(exc)})
+            logger.warning("精排失败，只列候选不判拒", extra={"reason": str(exc)})
             degraded.append("rerank_failed")
     else:
         degraded.append("no_reranker")
 
+    # 没有可信的精排分就不下结论：余弦 / 关键词分的量纲和概率不是一回事，拿它判拒答会两头错
+    if not gated:
+        return Answer(
+            question=question,
+            answer=None,
+            hits=tuple(hits[: conf.kb_top_k]),
+            rejected=True,
+            reason="rerank_unavailable" if reranker is not None else "no_reranker",
+            degraded=tuple(degraded),
+        )
+
     best = hits[0]
-    # 没有精排时分数是余弦相似度，量纲和精排概率不同，不能拿同一个阈值判
-    if reranker is not None and "rerank_failed" not in degraded:
-        if best.score < conf.kb_answer_min_score:
-            # 拒答也把候选带回去：排查时第一句要问的是"召回没中"还是"分数不够"
-            return Answer(
-                question=question,
-                answer=None,
-                hits=tuple(hits[: conf.kb_top_k]),
-                rejected=True,
-                reason="low_score",
-                degraded=tuple(degraded),
-            )
-        # 只有过线的才算"依据"，把 0.07 那种也列出来会误导
-        passed = [hit for hit in hits if hit.score >= conf.kb_answer_min_score]
-        top = (passed or hits)[: conf.kb_top_k]
-    elif best.score <= 0:
+    if best.score < conf.kb_answer_min_score:
+        # 拒答也把候选带回去：排查时第一句要问的是"召回没中"还是"分数不够"
         return Answer(
             question=question,
             answer=None,
@@ -230,8 +259,10 @@ async def search(
             reason="low_score",
             degraded=tuple(degraded),
         )
-    else:
-        top = hits[: conf.kb_top_k]
+
+    # 只有过线的才算"依据"，把 0.07 那种也列出来会误导
+    passed = [hit for hit in hits if hit.score >= conf.kb_answer_min_score]
+    top = (passed or hits)[: conf.kb_top_k]
 
     return Answer(
         question=question,

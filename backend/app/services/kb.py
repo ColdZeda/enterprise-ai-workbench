@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from hashlib import sha256
 
 from sqlalchemy import select, update
@@ -17,7 +18,7 @@ from app.core.db import session_scope
 from app.core.logging import get_logger
 from app.core.principal import Principal
 from app.kb.chunking import build_chunks, document_title
-from app.kb.embedding import get_embedder
+from app.kb.embedding import get_embedder, provider_fingerprint
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.parsing import Block, parse_document, suffix_of
 from app.models.kb import (
@@ -173,12 +174,15 @@ async def embed_document(document_id: int) -> bool:
         return False
 
     # ---- 事务 B：回写 ----
+    fingerprint = provider_fingerprint(embedder)
+    now = datetime.now(UTC)
     async with session_scope() as session:
         for chunk_id, vector in zip(chunk_ids, vectors, strict=True):
             chunk = await session.get(KbChunk, chunk_id)
             if chunk is not None:
                 chunk.embedding = vector
-                chunk.embedding_model = embedder.name
+                chunk.embedding_model = fingerprint
+                chunk.embedded_at = now
         document = await session.get(KbDocument, document_id)
         if document is not None:
             document.vector_status = VECTOR_DONE

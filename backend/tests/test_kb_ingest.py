@@ -1,4 +1,4 @@
-﻿"""入库与向量化的测试：两段式事务、失败留痕、批量分批。
+"""入库与向量化的测试：两段式事务、失败留痕、批量分批。
 
 用真实 PostgreSQL（`pytest.mark.db`），因为要验证的是 embedding 列能不能落库、
 状态机是不是真的更新了。
@@ -52,6 +52,7 @@ SAMPLE = """# 采购管理办法
 
 
 class FakeEmbedder:
+    kind = "local"
     name = "fake-embedder"
 
     def __init__(self, dim: int = EMBEDDING_DIM) -> None:
@@ -137,7 +138,7 @@ async def test_embed_document_writes_vectors_and_marks_done(
         loaded = list(chunks)
         assert all(chunk.embedding is not None for chunk in loaded)
         assert all(len(chunk.embedding or []) == EMBEDDING_DIM for chunk in loaded)
-        assert all(chunk.embedding_model == "fake-embedder" for chunk in loaded)
+        assert all(chunk.embedding_model == "local:fake-embedder" for chunk in loaded)
 
 
 async def test_embed_failure_is_recorded_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -34,6 +34,7 @@ def fake_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     """向量和精排都换成假的：接口测试不验证模型质量。"""
 
     class _Embedder:
+        kind = "local"
         name = "fake-embedder"
 
         async def embed(self, texts: list[str]) -> list[list[float]]:

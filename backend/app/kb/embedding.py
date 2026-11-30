@@ -32,14 +32,28 @@ logger = get_logger(__name__)
 
 @runtime_checkable
 class EmbeddingProvider(Protocol):
-    """向量化 provider。`name` 会写进 `kb_chunk.embedding_model`，用于隔离不同模型的向量。"""
+    """向量化 provider。`kind` + `name` 组成指纹写进 `kb_chunk.embedding_model`。"""
 
     name: str
     dim: int
 
+    @property
+    def kind(self) -> str:
+        """`local` / `remote`。写成只读属性，好让 `kind: Final = "local"` 也算符合协议。"""
+        ...
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """把一批文本转成向量，顺序与入参一致，长度等于 `dim`，已归一化。"""
         ...
+
+
+def provider_fingerprint(embedder: EmbeddingProvider) -> str:
+    """指纹形如 `local:bge-m3` / `remote:text-embedding-v3`。
+
+    只记模型名不够：换档之后旧向量会被静默当成同一套（同名不同源还会混检）。
+    带上 `kind` 才能既报得出"该重灌"，又不把两个来源的向量放一起比较。
+    """
+    return f"{embedder.kind}:{embedder.name}"
 
 
 def check_dim(vectors: list[list[float]], dim: int, provider: str) -> list[list[float]]:

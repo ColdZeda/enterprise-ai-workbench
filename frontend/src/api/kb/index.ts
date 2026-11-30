@@ -70,14 +70,18 @@ export const KB_VECTOR_STATUS_LABEL: Record<number, string> = {
 export const KB_DEGRADED_LABEL: Record<string, string> = {
   no_provider: '没有配置向量模型，已退为关键词检索',
   vector_failed: '向量检索失败，已退为关键词检索',
-  rerank_failed: '精排不可用，按召回顺序返回',
-  no_reranker: '未启用精排'
+  rerank_failed: '精排不可用，本次只列候选、不判拒',
+  no_reranker: '未启用精排，本次只列候选、不判拒',
+  provider_mismatch: '现有向量由别的向量模型生成，需要重灌'
 }
 
 export const KB_REJECT_LABEL: Record<string, string> = {
   no_hits: '知识库里没有找到相关内容',
   low_score: '找到的内容与问题相关度不够，已拒答',
-  no_provider: '当前无法向量检索，关键词也没匹配到'
+  no_provider: '当前无法向量检索，关键词也没匹配到',
+  rerank_unavailable: '精排不可用，判断不了相关度，只列出候选',
+  no_reranker: '没有启用精排，判断不了相关度，只列出候选',
+  provider_mismatch: '现有一批向量是别的模型算的，请在文档管理里重灌后再问'
 }
 
 export interface KbUploadResult {

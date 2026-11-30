@@ -1,7 +1,9 @@
-"""检索与拒答的测试：召回顺序、阈值拒答、关键词降级、文档可见范围。
+"""检索与拒答的测试：召回顺序、阈值拒答、关键词降级、文档可见范围、provider 组合。
 
 用真实 PostgreSQL（pgvector 的余弦距离排序没法用 mock 验证），
 向量和精排都用假 provider——**测的是编排逻辑，不是模型质量**（模型质量由探针测）。
+
+`test_provider_matrix` 把 `local / remote / off` 两维的 9 种组合全跑一遍，锁住"哪一格用哪套判据"。
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import pytest
 from app.core.config import Settings
 from app.core.db import session_scope
 from app.core.principal import Principal
+from app.kb.errors import ProviderUnavailable
 from app.kb.search import Answer, bigrams, keyword_score, search
 from app.models.kb import EMBEDDING_DIM, KbChunk, KbDocument
 from sqlalchemy import text
@@ -34,6 +37,8 @@ APPROVAL_TEXT = "第八条 公司采购实行单级审批，由申请部门负�
 PAYMENT_TEXT = "第十条 应付到期日按收货业务日加供应商账期计算，默认三十天。"
 SECRET_TEXT = "内部机密：供应商返点比例为百分之五。"
 
+QUESTION = "谁能审批采购申请"
+
 
 def _one_hot(index: int) -> list[float]:
     vector = [0.0] * EMBEDDING_DIM
@@ -44,10 +49,18 @@ def _one_hot(index: int) -> list[float]:
 class FakeEmbedder:
     """查询向量固定命中第 0 位，所以"审批"那块永远排第一。"""
 
+    kind = "local"
     name = "fake-embedder"
+    dim = EMBEDDING_DIM
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         return [_one_hot(0) for _ in texts]
+
+
+class FakeRemoteEmbedder(FakeEmbedder):
+    """同一个假模型，只是挂 remote 档——指纹不一样，用来验指纹隔离。"""
+
+    kind = "remote"
 
 
 class FakeReranker:
@@ -66,6 +79,18 @@ class LowScoreReranker:
         return [0.05 for _ in docs]
 
 
+class BrokenEmbedder(FakeEmbedder):
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        raise ProviderUnavailable("向量化超时（20s）")
+
+
+class BrokenReranker:
+    name = "broken"
+
+    async def score(self, query: str, docs: list[str]) -> list[float]:
+        raise ProviderUnavailable("精排超时（20s）")
+
+
 @pytest.fixture(autouse=True)
 async def _clean_kb_tables() -> AsyncIterator[None]:
     async with session_scope() as session:
@@ -73,7 +98,7 @@ async def _clean_kb_tables() -> AsyncIterator[None]:
     yield
 
 
-async def _seed_documents() -> None:
+async def _seed_documents(embedding_model: str = "local:fake-embedder") -> None:
     async with session_scope() as session:
         policy = KbDocument(
             category="policy", title="采购管理办法", source_name="01.md", chunk_count=1
@@ -99,7 +124,7 @@ async def _seed_documents() -> None:
                     section_path="采购管理办法 > 第三章 审批权限",
                     text=APPROVAL_TEXT,
                     embedding=_one_hot(0),
-                    embedding_model="fake-embedder",
+                    embedding_model=embedding_model,
                 ),
                 KbChunk(
                     doc_id=finance.id,
@@ -107,7 +132,7 @@ async def _seed_documents() -> None:
                     section_path="库存与应付细则 > 第四章",
                     text=PAYMENT_TEXT,
                     embedding=_one_hot(1),
-                    embedding_model="fake-embedder",
+                    embedding_model=embedding_model,
                 ),
                 KbChunk(
                     doc_id=secret.id,
@@ -115,24 +140,34 @@ async def _seed_documents() -> None:
                     section_path="内部",
                     text=SECRET_TEXT,
                     embedding=_one_hot(2),
-                    embedding_model="fake-embedder",
+                    embedding_model=embedding_model,
                 ),
             ]
         )
         await session.commit()
 
 
-def _settings(min_score: float = 0.5) -> Settings:
+def _settings(*, embed: str = "local", rerank: str = "local", min_score: float = 0.5) -> Settings:
     return Settings(
-        embed_provider="local",
+        embed_provider=embed,
         embed_model="fake-embedder",
         embed_dim=EMBEDDING_DIM,
-        rerank_provider="local",
+        rerank_provider=rerank,
         rerank_model="fake-reranker",
         kb_recall_k=20,
         kb_top_k=5,
         kb_answer_min_score=min_score,
     )
+
+
+def _use(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    embedder: object | None,
+    reranker: object | None,
+) -> None:
+    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: embedder)
+    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: reranker)
 
 
 def test_bigrams_and_keyword_score() -> None:
@@ -146,8 +181,7 @@ async def test_vector_recall_returns_best_chunk_with_citation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _seed_documents()
-    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: FakeEmbedder())
-    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: FakeReranker())
+    _use(monkeypatch, embedder=FakeEmbedder(), reranker=FakeReranker())
 
     async with session_scope() as session:
         result = await search(session, ADMIN, "谁能审批采购申请", settings=_settings())
@@ -166,8 +200,7 @@ async def test_vector_recall_returns_best_chunk_with_citation(
 
 async def test_low_score_is_rejected_without_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     await _seed_documents()
-    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: FakeEmbedder())
-    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: LowScoreReranker())
+    _use(monkeypatch, embedder=FakeEmbedder(), reranker=LowScoreReranker())
 
     async with session_scope() as session:
         result = await search(session, ADMIN, "员工年假有几天", settings=_settings(min_score=0.5))
@@ -180,28 +213,36 @@ async def test_low_score_is_rejected_without_answer(monkeypatch: pytest.MonkeyPa
 
 async def test_keyword_fallback_when_no_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     await _seed_documents()
-    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: None)
-    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: None)
+    _use(monkeypatch, embedder=None, reranker=None)
 
     async with session_scope() as session:
-        result = await search(session, ADMIN, "采购审批是谁", settings=_settings())
+        result = await search(
+            session, ADMIN, QUESTION, settings=_settings(embed="off", rerank="off")
+        )
 
     assert "no_provider" in result.degraded
     assert result.hits, "没有向量也该用关键词召回出结果"
     assert "审批" in result.hits[0].text
+    # 没有精排就判不了拒答，只给候选（D-012.5）
+    assert result.rejected is True
+    assert result.reason == "no_reranker"
 
 
 async def test_department_scoped_document_is_hidden_from_other_department(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _seed_documents()
-    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: FakeEmbedder())
-    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: None)
+    # 关掉精排：这一条只验可见范围，开精排会把 0.2 的候选当"没过线"滤掉
+    _use(monkeypatch, embedder=FakeEmbedder(), reranker=None)
 
     async with session_scope() as session:
-        admin_view = await search(session, ADMIN, "供应商返点比例", settings=_settings())
+        admin_view = await search(
+            session, ADMIN, "供应商返点比例", settings=_settings(rerank="off")
+        )
     async with session_scope() as session:
-        sales_view = await search(session, SALES, "供应商返点比例", settings=_settings())
+        sales_view = await search(
+            session, SALES, "供应商返点比例", settings=_settings(rerank="off")
+        )
 
     admin_titles = {hit.doc_title for hit in admin_view.hits}
     sales_titles = {hit.doc_title for hit in sales_view.hits}
@@ -211,9 +252,103 @@ async def test_department_scoped_document_is_hidden_from_other_department(
 
 
 async def test_empty_question_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.kb.search.get_embedder", lambda _conf: None)
-    monkeypatch.setattr("app.kb.search.get_reranker", lambda _conf: None)
+    _use(monkeypatch, embedder=None, reranker=None)
     async with session_scope() as session:
-        result = await search(session, ADMIN, "   ", settings=_settings())
+        result = await search(session, ADMIN, "   ", settings=_settings(embed="off", rerank="off"))
     assert result.rejected is True
     assert result.reason == "no_hits"
+
+
+# ---- 9 格矩阵：embed × rerank 各自三档，锁住每一格的判据 ----
+
+
+def _embedder_for(kind: str) -> FakeEmbedder | None:
+    if kind == "off":
+        return None
+    return FakeEmbedder() if kind == "local" else FakeRemoteEmbedder()
+
+
+@pytest.mark.parametrize("embed_kind", ["local", "remote", "off"])
+@pytest.mark.parametrize("rerank_kind", ["local", "remote", "off"])
+async def test_provider_matrix(
+    monkeypatch: pytest.MonkeyPatch, embed_kind: str, rerank_kind: str
+) -> None:
+    # 用哪档向量，块就得记哪档的指纹；off 档不看指纹
+    fingerprint = "local:fake-embedder" if embed_kind == "off" else f"{embed_kind}:fake-embedder"
+    await _seed_documents(embedding_model=fingerprint)
+    _use(
+        monkeypatch,
+        embedder=_embedder_for(embed_kind),
+        reranker=None if rerank_kind == "off" else FakeReranker(),
+    )
+
+    async with session_scope() as session:
+        result = await search(
+            session,
+            ADMIN,
+            QUESTION,
+            settings=_settings(embed=embed_kind, rerank=rerank_kind),
+        )
+
+    assert result.hits, f"{embed_kind}+{rerank_kind}：总该召回得到东西"
+    if rerank_kind == "off":
+        # 没有精排分就不判拒答，但候选要带回来
+        assert result.rejected is True
+        assert result.reason == "no_reranker"
+        assert result.answer is None
+    else:
+        assert result.rejected is False, f"{embed_kind}+{rerank_kind}：精排给了 0.95，不该拒"
+        assert result.hits[0].doc_title == "采购管理办法"
+        assert result.answer is not None
+
+    if embed_kind == "off":
+        assert "no_provider" in result.degraded
+    else:
+        assert "provider_mismatch" not in result.degraded
+
+
+# ---- 两条降级路径 + 指纹不匹配 ----
+
+
+async def test_vector_failure_falls_back_to_keyword(monkeypatch: pytest.MonkeyPatch) -> None:
+    await _seed_documents()
+    _use(monkeypatch, embedder=BrokenEmbedder(), reranker=FakeReranker())
+
+    async with session_scope() as session:
+        result = await search(session, ADMIN, QUESTION, settings=_settings())
+
+    assert "vector_failed" in result.degraded
+    assert "审批" in result.hits[0].text, "向量挂了也要靠关键词捞到"
+    assert result.rejected is False, "精排还在，就该照常判"
+
+
+async def test_rerank_failure_rejects_instead_of_answering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _seed_documents()
+    _use(monkeypatch, embedder=FakeEmbedder(), reranker=BrokenReranker())
+
+    async with session_scope() as session:
+        result = await search(session, ADMIN, QUESTION, settings=_settings())
+
+    assert result.rejected is True, "精排挂了不能拿余弦分冒充相关度"
+    assert result.reason == "rerank_unavailable"
+    assert result.answer is None
+    assert result.hits, "候选仍要带回去，方便排查"
+    assert "rerank_failed" in result.degraded
+
+
+async def test_provider_mismatch_is_reported_not_silently_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 库里是 remote 算的，现在配的是 local：不该报"没有相关内容"
+    await _seed_documents(embedding_model="remote:other-model")
+    _use(monkeypatch, embedder=FakeEmbedder(), reranker=FakeReranker())
+
+    async with session_scope() as session:
+        result = await search(session, ADMIN, QUESTION, settings=_settings())
+
+    assert result.rejected is True
+    assert result.reason == "provider_mismatch"
+    assert "provider_mismatch" in result.degraded
+    assert result.hits == (), "旧向量不参与检索，也不能当成命中"
