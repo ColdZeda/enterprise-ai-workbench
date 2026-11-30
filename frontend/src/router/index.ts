@@ -198,6 +198,39 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/kb',
+    component: Layout,
+    redirect: '/kb/ask',
+    name: 'Kb',
+    meta: {
+      title: '知识库',
+      icon: 'vi-ant-design:read-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'ask',
+        component: () => import('@/views/Kb/Ask.vue'),
+        name: 'KbAsk',
+        meta: {
+          title: '知识库问答',
+          icon: 'vi-ant-design:question-circle-outlined',
+          menu: 'kb:ask'
+        }
+      },
+      {
+        path: 'documents',
+        component: () => import('@/views/Kb/Documents.vue'),
+        name: 'KbDocuments',
+        meta: {
+          title: '文档管理',
+          icon: 'vi-ant-design:file-text-outlined',
+          menu: 'kb:doc'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',
