@@ -24,6 +24,14 @@ dependencies = [
     "tzdata>=2024.1",
 ]
 
+# 可选依赖：知识库本地向量化 / 精排（dev 用；生产走 API，CI 不装这一组）。
+# 装法：uv sync --extra embed
+# GPU：再补 `uv pip install torch --index-url https://download.pytorch.org/whl/cu124`
+[project.optional-dependencies]
+embed = [
+    "sentence-transformers>=3.0,<6.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3,<9.0",
@@ -89,3 +97,9 @@ exclude = ["alembic/versions/"]
 module = ["alembic.*"]
 disallow_untyped_defs = false
 ignore_errors = true
+
+# 可选依赖（`uv sync --extra embed` 才装）。CI 不装它，所以只要求"缺包时不报错"，
+# 不要求类型存根——真正用到的 API 在 app/kb/{embedding,rerank}.py 里由我们自己收敛。
+[[tool.mypy.overrides]]
+module = ["sentence_transformers.*"]
+ignore_missing_imports = true

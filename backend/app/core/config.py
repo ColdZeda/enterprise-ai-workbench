@@ -67,6 +67,36 @@ class Settings(BaseSettings):
     ai_max_tool_rounds: int = Field(default=6, ge=1, le=12)
     ai_run_timeout_seconds: int = Field(default=30, ge=5, le=300)
 
+    # ---- 知识库：向量化 ----
+    # local  = 进程内 sentence-transformers（要 `uv sync --extra embed`）
+    # remote = OpenAI 兼容的 /embeddings
+    # off    = 纯关键词检索（默认；CI 与没有模型的机器都能跑）
+    embed_provider: Literal["local", "remote", "off"] = "off"
+    embed_model: str = "bge-m3"
+    # 维度是**表结构级约束**（kb_chunk.embedding 是 vector(N)），换维度要迁移 + 全量重灌。
+    # 1024 是 bge-m3 / bge-large-zh-v1.5 / text-embedding-v3 的共同维度。
+    embed_dim: int = Field(default=1024, ge=64, le=4096)
+    embed_device: str = "cuda"
+    # local 档的权重目录；留空则按模型名交给 HuggingFace 解析
+    embed_local_path: str | None = None
+    embed_base_url: str | None = None
+    embed_api_key: str | None = None
+    embed_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    embed_batch_size: int = Field(default=16, ge=1, le=64)
+    # 请求体里是否带 `dimensions`。OpenAI 与百炼都支持，老网关可能不认，故默认不发。
+    embed_send_dimensions: bool = False
+
+    # ---- 知识库：精排 ----
+    rerank_provider: Literal["local", "remote", "off"] = "off"
+    rerank_model: str = "bge-reranker-v2-m3"
+    rerank_device: str = "cuda"
+    rerank_local_path: str | None = None
+    rerank_base_url: str | None = None
+    rerank_api_key: str | None = None
+    rerank_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    # 送进精排的候选数。这个值直接决定延迟（2C2G 上 10 对约 2.9 秒）。
+    rerank_top_n: int = Field(default=10, ge=1, le=50)
+
     # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
     # 5173 是 Vite 默认端口，4000 是本项目前端实际端口
     # （改端口必须同步这里，见 plan-changes D-008.4）
