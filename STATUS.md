@@ -29,12 +29,12 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库完成 · 3A-2 CRM 完成。**
+**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库 · 3A-2 CRM · 3B 销售订单与出库 —— 均已完成。**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；**3A-1 十项全勾**（第四段证据）、
-  **3A-2 十一项全勾**（第五段证据）；3B / 3C 未开始
+- `docs/phases/phase3.md`：**进行中**，3-前置四段 + **3A-1（第四段）、3A-2（第五段）、3B（第六段）** 全勾；
+  **只剩 3C**（生产工单 / 合伙人 / 风险扫描 / 智能体任务 / 站内消息）
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
@@ -58,7 +58,7 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **22 张表、196 个测试全绿**，ruff / mypy strict（84 文件）干净；前端 `ts:check` 与 `build` 通过
+- **24 张表、207 个测试全绿**，ruff / mypy strict（88 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -92,8 +92,10 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
    `kb_chunk.embedding_model` 存成 `local:bge-m3` 指纹，不匹配报 `provider_mismatch` 而不是"没有相关内容"；
    补 9 格矩阵 + 3 条降级用例，测试 168 → **180**
 9. ~~3A-2 CRM~~ ✅（2026-11-30）22 张表；公海认领先到先得、回收任务带 advisory lock、销售角色有 4 个 `crm:*` 码
-10. 之后：**3B 销售订单 + 出库 + 经营日报 + 应付付款页**（出口：下单 → 出库 → 库存减 → 可付款）
-    → 3C → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
+10. ~~3B 销售订单与出库~~ ✅（2026-11-30）24 张表；出库整单扣库存（行锁 + 流水唯一约束兜重复）；
+    仓库跨部门出库、销售只看自己的单；经营日报是聚合查询不建表
+11. 剩下：**3C**（生产工单 + 合伙人 5 tab + 风险扫描 + 智能体任务 + 站内消息）
+    → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
 > `$env:PYTHONPATH='.'` 后跑 `.scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
@@ -183,6 +185,22 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 测试 | `tests/test_crm.py` | **16 个用例**：先到先得、只能放自己的、回收只动闲置的、锁互斥、跟进回写、日报覆盖、403 |
 | 真机证据 | `docs/evidence/phase3/crm-*.png` | 认领、回收（李娜 40 天没跟进被收回）、跟进落库、日报从「还没写」到「已填写」 |
 
+## 已完成（期三 · 3B 销售订单与出库）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 建表 | `backend/alembic/versions/0006_so_tables.py` | `so_order`（14 列，比参照多 `dept_id` 用于数据范围）/ `so_order_item` + 序列 `seq_so_order_no`；**22 → 24 张表** |
+| 状态机 | `app/models/sales.py` | `draft / confirmed / shipped / cancelled` + CHECK；**不抄参照的中文默认值** `'待审核'`（D-014.1） |
+| 建单 | `app/services/sales.py` | 金额服务端重算、单价必填、客户名/物料名存快照、同物料不许两行 |
+| 出库 | 同上 | 整单：逐行 `FOR UPDATE` → 校验库存 → 扣减 → 写 `inv_movement(out)` → `shipped`；不足整单回滚 |
+| 防重复 | 状态校验 + `UNIQUE(ref_type, ref_item_id, type)` | 同一明细不可能写两条 `out` 流水 |
+| 权限 | `so:order` / `so:ship` / `so:report` | 仓管**跨部门**出库（跳过数据范围），但订单列表仍看不到别人的单 |
+| 经营日报 | `GET /so/report` | 聚合查询：当日单量/金额、出库数/金额、待出库、低库存 + 当日订单列表；**不建表** |
+| 前端 | `frontend/src/views/Sales/` | 销售订单（日报卡片 + 新建 + 详情 + 确认/取消）、待出库（明细 + 出库） |
+| 种子 | `app/seed/__init__.py` | `SO-20261130-0001` 2157.00 已确认，留给"仓管出库"演示；销售价 = 采购价 × 2（注明不是业务规则） |
+| 测试 | `tests/test_sales.py` | **11 个用例**：金额重算、单价必填、出库扣库存、库存不足整单不落、重复出库 409、跨部门出库、数据隔离、日报、403 |
+| 真机证据 | `docs/evidence/phase3/so-*.png` | 点「出库」→ IT-001 600→590、IT-002 90→85，两条 `out` 流水 |
+
 ## 卡点
 
 无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
@@ -211,8 +229,8 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | DB 容器 | `eaw-db`（`pgvector/pgvector:pg16`），5432，卷 `eaw-pgdata`；Docker Desktop 需手动启动 |
 | API 端口 | 8000 |
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
-| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** |
+| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**196 条**，约 149 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**207 条**，约 191 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 **14** 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |

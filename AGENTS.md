@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（196 passed，约 149 秒；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（207 passed，约 191 秒；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
@@ -87,17 +87,17 @@
 |---|---|---|
 | 1 | 配置文件含中文就崩（`UnicodeDecodeError: gbk`） | `alembic.ini` / `.env` 等**被外部工具读取**的配置一律纯 ASCII |
 | 2 | 用 shell 改源码后中文变乱码、字节丢失 | **源码只用结构化编辑工具改**；shell 只做只读检查与文件移动 |
-| 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 21 张表（`tests/conftest.py` 的 `_ALL_TABLES`，加表要同步） |
+| 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 23 张表（`tests/conftest.py` 的 `_ALL_TABLES`，加表要同步） |
 | 4 | PowerShell 发中文 JSON body 变 ANSI 乱码 | 冒烟脚本用 Python + httpx（放 `backend/.scratch/`），不用 PowerShell |
 | 5 | `Decimal` 直接进 JSONB 会炸 | 台账写入前过 `ai/ledger.jsonable()` |
 | 6 | Vite dev server 报 `EBUSY ... .index.ts.<rand>.tmpdir` 后进程直接退出 | 编辑器原子写在 `src/` 留临时目录，Windows 上被监听就崩；`vite.config.ts` 的 `server.watch.ignored` 已挡，仍崩就重启 `pnpm dev` |
-| 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/kb` `/crm` `/assistant`，**不是** `/inventory`、`/finance` |
+| 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/kb` `/crm` `/so` `/assistant`，**不是** `/inventory`、`/finance` |
 | 8 | 写请求 403 `CSRF_REJECTED` | `changeOrigin` 只改 Host 不改 Origin；换前端端口要同步 `dev_origins`（后端 `config.py`） |
 | 9 | 本地全绿、CI 报 `Cannot find module './data/...'` | 根 `.gitignore` 的 `data/` 忽略**任何层级**的 `data` 目录，会把源码一起吞掉；新建目录别叫 `data`，确需保留就加白名单（见 D-008.8） |
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
 | 11 | 后端数据变了，前端页面还是空的 / 旧的 | 模板 Layout 用 `<keep-alive>` 缓存路由组件，切回来**不会重跑 `onMounted`**；验证数据先 `location.reload()`，或导航到带不同 query 的 URL 强制整页加载 |
 | 12 | 枚举文案显示成原始码（`partially_paid` / `in`） | 状态机枚举**以模型/迁移里的 CHECK 约束为准**，`partial` vs `partially_paid` 这种错一天犯过两次 |
-| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。跑完测试要重灌：`uv run python -m app.seed`（演示数据）+ `$env:PYTHONPATH='.'; uv run python .scratch/kb_reseed.py`（知识库 6 篇，脚本在 `.scratch` 下必须给 PYTHONPATH）。"数据凭空消失"先想是不是刚跑过测试 |
+| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。⚠️ **`app.seed` 不是重置脚本**：残留的单据/库存不会被它修掉（`_seed_sales_order` 见"已有订单"还会跳过）。要干净重灌：先 `TRUNCATE` `tests/conftest.py` 里那 23 张表 + 4 个序列，再 `uv run python -m app.seed` + `$env:PYTHONPATH='.'; uv run python .scratch/kb_reseed.py`。"数据凭空消失/多出来"先想是不是刚跑过测试 |
 | 14 | 改了后端代码，接口行为还是旧的（指纹没变、拒答逻辑没变） | dev 的 uvicorn **没开 `--reload`**，进程里跑的是启动那一刻的代码。改完 `app/` 要重启后端，再用 `.scratch/kb_probe_ask.py` 验一次；否则会以为改动没生效 |
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 

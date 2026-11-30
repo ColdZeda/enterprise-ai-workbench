@@ -274,6 +274,39 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/sales',
+    component: Layout,
+    redirect: '/sales/orders',
+    name: 'Sales',
+    meta: {
+      title: '销售',
+      icon: 'vi-ant-design:shopping-cart-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'orders',
+        component: () => import('@/views/Sales/Orders.vue'),
+        name: 'SalesOrders',
+        meta: {
+          title: '销售订单',
+          icon: 'vi-ant-design:profile-outlined',
+          menu: 'so:order'
+        }
+      },
+      {
+        path: 'shipping',
+        component: () => import('@/views/Sales/Shipping.vue'),
+        name: 'SalesShipping',
+        meta: {
+          title: '待出库',
+          icon: 'vi-ant-design:export-outlined',
+          menu: 'so:ship'
+        }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     redirect: '/ai/drafts',

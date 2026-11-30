@@ -69,9 +69,20 @@
 > `ai_auto_content` 四个 AI 字段（模型输出不许直写业务表）；不做物理删除（客户删了跟进就断链）。
 > 理由见 `plan-changes.md` D-013。
 
-### 3B · 销售订单 + 出库 + 经营日报 + 应付付款页（未开始）
+### 3B · 销售订单 + 出库 + 经营日报 + 应付付款页（完成，2026-11-30）
 
-出口：下单 → 出库 → 库存减 → 可付款。付款页的幂等与 3-前置 里的应付页是同一张表的两侧。
+出口：下单 → 出库 → 库存减 → 可付款。**前三级链已跑通**；"可付款"这一段是 3-前置 就做完的
+应付付款页（D-010），两侧共用同一张 `fin_payable`。
+
+- [x] 建表 `so_order` / `so_order_item` + 序列 `seq_so_order_no`，迁移 0006 升降往返各跑一遍
+- [x] 状态机 `draft → confirmed → shipped`（`cancelled` 可从中途进入，已出库不能取消）
+- [x] 建单：金额服务端重算、销售单价必填、客户与物料名存快照、同物料不许两行
+- [x] 出库：整单、逐行 `FOR UPDATE` 锁物料、库存不足整单回滚、写 `inv_movement(type=out)`
+- [x] 重复出库双重拦截：状态校验 + `UNIQUE(ref_type, ref_item_id, type)`
+- [x] 权限：`so:order` 自己的单、`so:ship` 仓库跨部门出库、`so:report` 日报
+- [x] 经营日报：聚合查询（不建表），当日单量/金额/出库/待出库/低库存
+- [x] 接口 9 个 + 前端两页（销售订单含日报卡片、待出库）
+- [x] 真机验证：浏览器点「出库」→ IT-001 600→590、IT-002 90→85，两张 out 流水
 
 ### 3C · 生产工单 + 合伙人 5 tab + 风险扫描 + 智能体任务 + 站内消息（未开始）
 
@@ -84,6 +95,7 @@
 - [ ] 越权可见：无 `purchase:approve` 的账号进不了审批页，也看不到审批按钮
 - [x] `plan.md` §7 3A-1 的验收出口（能问答且能拒答、引用可展开）——证据见文末第四段
 - [x] `plan.md` §7 3A-2 的验收出口（公海回收定时任务跑通、客户可认领/释放）——证据见文末第五段
+- [x] `plan.md` §7 3B 的验收出口（下单 → 出库 → 库存减 → 可付款）——证据见文末第六段
 - [ ] 3B / 3C 各自的验收出口
 
 ## 证据
@@ -193,4 +205,31 @@
 2. **给销售角色加菜单码会把已有用例打翻**：我顺手把 `kb:ask` 也给了销售，结果
    `test_user_without_menu_is_forbidden` 从 403 变 200。销售不需要知识库问答，
    已回退成只给 4 个 `crm:*` 码——**改种子数据前先看一眼哪些用例依赖它**。
+
+### 2026-11-30 · 销售订单与出库（3B，整段完成）
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 测试 | `uv run pytest` | **207 passed**（销售新增 **11** 条），约 191 秒 |
+| lint / 类型 | `ruff check .` · `ruff format --check .` · `mypy app` | 全过，mypy **88 files** strict 无 issue |
+| 前端 | `pnpm ts:check` · `pnpm build` · `eslint src/views/Sales` | 全过 |
+| 迁移 | `alembic upgrade head`（0005 → 0006） | 成功；`so%` 表 2 张 + 序列 `seq_so_order_no` |
+| 种子单 | `python -m app.seed` | **SO-20261130-0001** 张伟 2157.00，IT-001 ×10 + IT-002 ×5，状态 `confirmed` |
+| 销售页 | `/sales/orders` | 日报卡片（今日订单 1 / 下单 2157.00 / 出库 0 / 待出库 1 / 低库存 2）+ 列表 1 条，截图 `so-orders.png` |
+| 出库 | `/sales/shipping` 点「出库」→ 确定 | 提示"出库完成，写入 2 条库存流水"，列表清空（截图 `so-ship.png`） |
+| 库存联动 | `select stock_num from md_item` | IT-001 **600 → 590**、IT-002 **90 → 85** |
+| 流水 | `select * from inv_movement where ref_type='so_order_item'` | 两条 `out`：`10 / 600→590`、`5 / 90→85`，`ref_id` 指向订单 |
+| 订单状态 | `select status, shipped_at from so_order` | `shipped`，`shipped_at` 已写 |
+| 失败分支 | 用例 `test_insufficient_stock_keeps_everything` | 库存不足时库存不变、订单仍 `confirmed`、一条流水都没写 |
+| 重复出库 | 用例 `test_ship_twice_is_rejected` | 第二次 409 |
+| 跨部门 | 用例 `test_warehouse_can_ship_other_department_order` | 仓管（仓储部）能出销售部的单；但他自己的订单列表是 0 条 |
+| 越权 | `test_api_rejects_user_without_so_menu` | `buyer01` → **403** |
+
+施工中处理的问题：
+
+1. **`next_no()` 的 `DocKind` 是 Literal**，加 `so` 时只加了 `_SEQUENCES` 没加类型 → mypy 报错。
+   这类"两处要同时改"的地方，mypy 是唯一能兜住的。
+2. **`app.seed` 不是重置脚本**：跑完 pytest 后残留的订单/库存不会被种子修掉，反而因为
+   `_seed_sales_order` 见"已有订单"就跳过，留下测试数据。重灌前必须显式 TRUNCATE
+   （23 张表 + 4 个序列），这一点已记进 `AGENTS.md` §5 #13。
 
