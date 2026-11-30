@@ -586,4 +586,80 @@ plan 只写了"版本恢复"四个字，具体语义是这里定的：
 
 ---
 
+## D-012 部署降级为可选，展示改以「本机可起」为准（2026-11-30）
+
+**触发**：用户定调——部署上线不是必须的，本地能跑起来、能在本机做流程展示就算成立；
+2C2G 上我们的本地方案肯定跑不动，真要验就用 `remote` 档验。
+
+### D-012.1 期四交付改写
+
+**改的段落**：`plan.md` §7 期四。
+**之前**：`| 交付 | 三容器部署、**2C2G 实测**（冷启动/上传/检索/备份）、README |`
+**现在**：`| 交付 | **本地三容器可起**（一条命令起前端 + 后端 + 库）；**2C2G 只验 `remote` 档**（冷启动/上传/检索）；README |`
+线上部署从必做降为可选；**本地三容器保留为必做**——它是"能起来"的唯一证明，也是部署的一半。
+
+### D-012.2 期五改名为唯一对外出口
+
+**改的段落**：同一节期五标题与交付表。
+**之前**：标题「展示包（不是第一次能投简历的节点）」；评测「题量扩展至 30/30/15，出报告」。
+**现在**：标题「展示包（**部署可选后，这是唯一的对外出口**）」；演示新增「**本机一条命令起全栈**（`scripts/demo_up.ps1`）」；评测条目**改可选**。
+验收标准从"有线上 URL"改成"**任何人拿到仓库，15 分钟内能点完全部动线**"。
+
+### D-012.3 2C2G 只验 `remote` 档
+
+服务器固定 `EAW_EMBED_PROVIDER=remote` + `EAW_RERANK_PROVIDER=remote`，2C2G 只承载
+FastAPI + PostgreSQL + pgvector，模型算力全在阿里云百炼侧。
+估算内存（**未实测，期四实测时校准**）：后端进程 + PG 约 400–500 MB，对 1180 MB 可用量有余量。
+D-011.3 那句"prod 走百炼 API"由此从"建议"变成"唯一路径"。
+
+### D-012.4 `remote` 档的阈值必须实测标定
+
+D-011.4 的 **0.5 只对本地 `bge-reranker` 有效**，不能挪给百炼精排（`garment-ai-ops` 就这么翻的车）。
+服务器既然真用 `remote`，它就必须有自己的阈值。做法：拿到 key 后用同一套 20 题探针重扫一遍，
+配置支持按档各存一个（现在是单个 `EAW_KB_ANSWER_MIN_SCORE`）。**key 到位前不标、不猜。**
+
+### D-012.5 `off` 与精排失败改 fail-closed
+
+**改的段落**：`app/kb/search.py` 的判拒分支。
+**之前**：`rerank=off` 或运行期 `rerank_failed` 时落到 `elif best.score <= 0`，只要有一个字符二元组
+重叠就出断言式回答——等于把拒答护栏撤掉，而且网络抖动就能触发。
+**现在**：拿不到精排分就拒（`reason="rerank_unavailable"`），只列候选、不给"根据……："式的结论。
+拒答是安全属性，**降级方向必须是更保守**。
+
+**落地**（2026-11-30）：`app/kb/search.py` 改成"有没有可信精排分"一个开关 `gated`，没分数就返回候选 +
+拒答；reason 用 `rerank_unavailable`（配了精排但失败）/ `no_reranker`（本来就没配），前端
+`KB_REJECT_LABEL` 两种都给中文。实测：用 `EAW_RERANK_PROVIDER=off` 另起 8001 后提问，返回
+`rejected=True reason=no_reranker hits=5 answer=无 degraded=['no_reranker']`。
+
+### D-012.6 provider 指纹 + 3×3 矩阵测试
+
+**改的段落**：`kb_chunk.embedding_model` 的写入与召回过滤条件。
+**之前**：只存模型名（`bge-m3`），召回按 `embedding_model == 当前模型名` 过滤。
+换档后旧块**静默消失**（用户看到"知识库里没有相关内容"，不是"请重灌"）；同名不同源时反而会混算。
+**现在**：存成 `local:bge-m3` / `remote:text-embedding-v3`；不匹配时给出明确提示。
+同时补测试：`local/remote/off` 两维 9 格 + `vector_failed` / `rerank_failed` 两条降级路径。
+现状是搜索层只有 `local + local` 一条路径有用例。
+**服务器因此必须重灌向量**（指纹不同），不能把本地库拷上去——这一点写进期四清单。
+
+**落地**（2026-11-30）：
+
+- `kb/embedding.py` 新增 `provider_fingerprint()` = `kind:name`；`EmbeddingProvider` 协议加只读属性
+  `kind`（写成属性才能让 `kind: Final = "local"` 满足协议，mypy strict 下才过）。
+- `services/kb.py` 回写 `embedding_model = fingerprint`，顺手补 `embedded_at`（这一列建表就有，之前从没写过）。
+- `search.py` 召回按指纹过滤；空召回时再数一次"别的指纹的块"，有就报 `provider_mismatch`。
+  另新增 `_stale_vector_count()`，代价只在"没搜到"时付。
+- 测试：新增 `test_provider_matrix`（`local/remote/off` × 3 = 9 格）+ `vector_failed` /
+  `rerank_failed` / `provider_mismatch` 三条降级。`test_kb_search.py` 从 6 个用例涨到 18 个，
+  全库 168 → **180**。
+- 实测：把库里 42 块指纹改成 `remote:text-embedding-v3` 后提问 → `rejected=True reason=provider_mismatch
+  hits=0`；改回 `local:bge-m3` 立刻恢复 `rejected=False top=0.9786`。重灌后 42 块全部带指纹与
+  `embedded_at`。
+
+### D-012.7 不动的部分
+
+工时三档 **570 / 700 / 900 不改**：期四实际投入下降，但总预算是三档之和的算术结果，
+单改一项会让 §7「各期下限之和 565h，乐观值不得低于此数」失效。等 3B 结束后按实际工时统一重估。
+
+---
+
 

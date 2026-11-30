@@ -31,12 +31,12 @@
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；3A-1 起了 provider 层、切片器、检索探针，
-  **表还没建**；3A-2 / 3B / 3C 未开始
+- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；**3A-1 十项全勾、已封口**（证据在第四段）；
+  3A-2 / 3B / 3C 未开始
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **168 测试**）
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **180 测试**）
 + frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
@@ -52,7 +52,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **19 张表、168 个测试全绿**，ruff / mypy strict（78 文件）干净；前端 `ts:check` 与 `build` 通过
+- **19 张表、180 个测试全绿**，ruff / mypy strict（78 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -66,12 +66,12 @@
 
 - 组织管理页面（部门/角色/员工），后端接口早已就绪
 - 3A–3C 全部内容（知识库 / CRM / 销售订单 / 工单 / 合伙人 / 站内消息）
-- 期四部署（阿里云 2C2G，与 commerce-core / grounded-qa 三选一）
+- 期四（**部署已降为可选**，见 `plan-changes.md` D-012：只做本地三容器 + 服务器 `remote` 档实测）
 
 ## 下一步
 
-**当前在 3A-1 知识库的中后段。** 已完成：provider 层、切片器、解析、入库（两段式向量化）、
-检索与拒答（阈值 0.5）、迁移 0004、种子语料。没做：HTTP 接口、前端两个页面、权限种子、版本恢复。
+**3A-1 已验收。现在先做 provider 收口，再做 3A-2 CRM。** 收口的理由见 `D-012.5` / `D-012.6`：
+`off` 档会撤掉拒答护栏、换 provider 后旧向量静默失效、搜索层只有 `local + local` 一条用例。
 
 顺序按依赖排：
 
@@ -81,11 +81,15 @@
 4. ~~HTTP 接口~~ ✅ `/kb/documents`（上传 / 列表 / 详情 / 重灌）、`/kb/ask`；菜单码已进种子
 5. ~~前端两页~~ ✅ 文档管理（上传 + 切片抽屉 + 重灌）+ 问答页（引用可展开）；**已在真实浏览器点过**
 6. ~~版本恢复~~ ✅ 同名重传 → 版本 +1、旧版 `is_current=false` 且只读；内容没变不造版本；可一键回滚；**旧版本不参与问答**
-7. **3A-1 验收**（出口：能问答且能拒答、引用可展开，已具备）→ 在 `phase3.md` 勾选并封口 3A-1
-8. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
+7. ~~3A-1 验收~~ ✅ `phase3.md` 已勾选并封口
+8. ~~provider 收口~~ ✅（2026-11-30）`off` / 精排失败改 fail-closed（`rerank_unavailable` / `no_reranker`）；
+   `kb_chunk.embedding_model` 存成 `local:bge-m3` 指纹，不匹配报 `provider_mismatch` 而不是"没有相关内容"；
+   补 9 格矩阵 + 3 条降级用例，测试 168 → **180**
+9. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
-> `uv run python .scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
+> `$env:PYTHONPATH='.'` 后跑 `.scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
+> **改了 `app/` 下的代码要重启后端**（dev 的 uvicorn 没开 `--reload`），否则跑的还是旧逻辑（见 AGENTS §5 #14）。
 
 ## 已完成（期二 · 前端）
 
