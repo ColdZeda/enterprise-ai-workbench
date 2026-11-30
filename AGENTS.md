@@ -103,6 +103,7 @@
 | 14 | 改了后端代码，接口行为还是旧的（指纹没变、拒答逻辑没变） | dev 的 uvicorn **没开 `--reload`**，进程里跑的是启动那一刻的代码。改完 `app/` 要重启后端，再用 `.scratch/kb_probe_ask.py` 验一次；否则会以为改动没生效 |
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 | 16 | 前端列表页整页空白，后端日志里却是别的接口 422 | **所有列表接口的 `page_size` 上限都是 100**（`Query(ge=1, le=100)`），前端传 200 直接 422。更坑的是它会把 `onMounted` 里 `await loadXxx()` 打断，**主列表跟着不加载**。做法：`page_size` 一律 ≤100；`onMounted` 里多个请求用 `Promise.allSettled`，别让次要下拉拖死主内容 |
+| 17 | 查 CI 状态，`/actions/runs` 列表与 `/commits/{sha}/check-runs` 报 `in_progress`，其实早就绿了（或反过来） | 这两个端点会命中缓存，**别用它们下结论**。定论要看 `/actions/runs/{run_id}`（单个运行）或 `/actions/runs/{run_id}/jobs`（含每 job 的 `started_at`/`completed_at`）。4A/4B/4C 三次都遇到同一个假 `in_progress`，白等过两轮 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 
@@ -120,6 +121,7 @@
 | 7 | **把长会话里的记忆当事实** | 改过的端口/路径/配置按旧印象写，返工 | 关键事实以文件为准：**先读再改**，尤其是"这个我改过"的东西 |
 | 8 | **只有正面路径的自测** | 点了成功路径就算过，失败分支（409/403/超额）靠测试兜着才发现交互不对 | 每个新页面至少手动点一次失败路径，看提示是否人话、状态是否回到真实值 |
 | 9 | **拿比 CI 松的命令当门禁** | 本地跑 `ruff check app tests` 就宣布"门禁过了"，CI 跑的是 `ruff check .`——`scripts/` 里 4 个问题（I001/UP009/F841）从未被发现。CI 从 `37e0b74` 起连红 **10 次**，我却在 STATUS 里写"双 job 全绿" | 提交前把 `ci.yml` 里的命令**原样抄**下来跑一遍；门禁命令不许自己缩范围，要改就改 `ci.yml` 并同步文档 |
+| 10 | **加新表只改模型和迁移，忘了另外两处** | 4A 加 `sys_config` / `sys_oper_log` 时忘了在 `app/models/__init__.py` import：结果 `Base.metadata` 里没有这两张表 → `reset_demo.py` 只打印"清空 32 张表"（实际已 34 张），`sys_config` 的旧行留在了库里；`tests/conftest.py` 的 `_ALL_TABLES` 若也漏，就是"上一个用例的数据打翻下一个用例"（§5 #3 那个老坑） | 加表**固定三处一起改**：① 模型文件 ② `app/models/__init__.py` 的 import + `__all__` ③ `tests/conftest.py` 的 `_ALL_TABLES`。改完立刻跑一次 `reset_demo.py --yes`，**看它打印的张数对不对** —— 那是唯一能在 10 秒内验到"三处都同步了"的手段 |
 
 一旦出现这两种情况，**先停手**：同一类错当天第二次，或者改完没跑验证就往下写。
 停手时做的事：跑一遍门禁 → 把这条补进 §5 / §6 → 再继续。

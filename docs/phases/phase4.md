@@ -152,7 +152,10 @@
 
 ## 门槛
 
-- [ ] 7 张表全部落地，`upgrade head` / `downgrade` 可回滚，`_ALL_TABLES` 同步（**否则下一个用例被上一个打翻**）
+- [ ] 期四的表全部落地（**6 张：`sys_config` / `sys_oper_log` / `agent_config` / `agent_exec_record` /
+      `inv_stock_warn` / `kb_chat_history`**；`kb_doc_version` 决定不做，见 D-020.1），
+      `upgrade head` / `downgrade` 可回滚，`_ALL_TABLES` 同步（**否则下一个用例被上一个打翻**）
+      —— 6 张已全部落地，`_ALL_TABLES` 已到 38 张；`downgrade` 由 CI 每轮跑
 - [ ] 新页面都真机点过：成功路径 + 一条失败路径（403 / 校验错）
 - [ ] 新机器上 `docker compose up` 一条命令起来，进去就有完整演示数据
 - [ ] 断网 / 无模型 key 时功能不塌

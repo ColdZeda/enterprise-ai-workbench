@@ -51,8 +51,10 @@
 **CI 在 `223eea3` 双 job 全绿**（[run 46517877990](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46517877990)）：
 backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **295 测试**，6 分 36 秒）
 + frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，1 分 41 秒）。
-上一个绿是 `a158ad2`（285 测试）；再往前 `204bb26`（270）/ `9090280`（258）/ `440456f` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，
-红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
+紧跟着的 docs 提交 `cf36cd8`（只改 STATUS）也双绿（[run 46520103354](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46520103354)）。
+⚠️ 查 CI 别用 `/actions/runs` 列表与 `/commits/{sha}/check-runs`：它们会缓存出**假的 `in_progress`**，
+定论看 `/actions/runs/{id}` 或 `/actions/runs/{id}/jobs`（`AGENTS.md` §5 #17，4A/4B/4C 三次都遇到）。
+上一个绿是 `a158ad2`（285 测试）；再往前 `204bb26`（270）/ `9090280`（258）/ `440456f` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
 `scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
 **以后门禁命令照抄 `ci.yml`，不自己缩范围**。
 

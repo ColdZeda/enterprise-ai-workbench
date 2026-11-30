@@ -122,11 +122,11 @@ repo/
 
 ---
 
-## 三、数据模型（39 张表）
+## 三、数据模型（38 张表）
 
 > 依据：`04-reference-audit.md`。**处置口径改为「对等实现 / 独立设计 / 放弃」**——逐表对照只作**功能覆盖核对清单**，不作实现规格。
 
-### 3.1 与参照的对应关系（31 张 → 29 张）
+### 3.1 与参照的对应关系（31 张 → 28 张）
 
 | 参照表 | 字段 | 处置 | 本项目表 | 说明 |
 |---|---:|---|---|---|
@@ -152,7 +152,7 @@ repo/
 | `partner_settle_flow` | 13 | 对等实现 | `partner_settle_flow` | 期三 |
 | `partner_risk` | 10 | 独立设计 | `biz_risk` | 改为通用业务异常，加 `source` |
 | `kb_document` | 17 | 对等实现 | `kb_document` | 保留 `perm_scope`/`perm_targets` |
-| `kb_doc_version` | 10 | 对等实现 | `kb_doc_version` | |
+| `kb_doc_version` | 10 | **不做** | — | 版本历史已经是 `kb_document` 的 `title + version` 行（`/versions` / `/restore` 在用），再建一张就是同一事实两份存储；见 `plan-changes.md` D-020.1 |
 | `kb_chunk` | 8 | 独立设计 | `kb_chunk` | `embedding vector(1024)`，删 `vector_id` |
 | `kb_chat_history` | 7 | 对等实现 | `kb_chat_history` | |
 | `agent_task` | 11 | 对等实现 | `agent_task` | |
@@ -177,7 +177,7 @@ repo/
 | **`ai_action`** | AI 动作台账 |
 | **`ai_draft`** | AI 草稿 |
 
-**合计 29 + 10 = 39 张。**
+**合计 28 + 10 = 38 张**（原 39 张，`kb_doc_version` 决定不做，见 §3.1 与 `plan-changes.md` D-020.1）。
 
 ### 3.3 采购链最小闭合模型（v0.3 核心）
 
