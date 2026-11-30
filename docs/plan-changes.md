@@ -1004,4 +1004,84 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
 
 ---
 
+## D-018 · 期四 4A：系统配置 + 操作日志（2026-12-01）
+
+`plan.md` 未改：这两张表本来就在 §3.1 的清单里（`sys_config` 6 字段 / `sys_oper_log` 14 字段，
+处置都是"对等实现"）。本条只记**实现口径**，因为有几处口径是我定的，不写下来下一个人会问"为什么"。
+
+### D-018.1 配置表只放业务参数，密钥一律留 `.env`
+
+`sys_config` 有 `config_key / name / config_value / value_type / group_code / remark / updated_by`
+（+ `enterprise_id` / 时间戳）。**没有** `secret_key`、数据库口令、模型 API key。
+
+理由：能读这张表的人就能读全部配置。把密钥搬进库，等于从一个"要拿到 `.env` 文件"的门槛，
+降成"有个只读数据库账号就行"。而且密钥进库就得做加密存储、轮换、审计三件套，期四没这个预算。
+
+配套：**模型配置页只读回显**（`GET /settings/runtime` 照 `settings` 读）。
+不做"页面改 provider"——`settings` 已经是一个真相来源，再加一个库里的就会打架：
+改完要不要重启？缓存多久？两处不一致时听谁的？**只读回显 + 改 `.env` 重启**是这版最省心的边界。
+
+### D-018.2 种子 5 条，只有 2 条真生效，另 3 条明写"预留"
+
+| 键 | 类型 | 谁在读 |
+|---|---|---|
+| `purchase.approval_threshold` | decimal 5000 | `services/purchase.py`（建单/改单）、`services/draft.py`（草稿确认建单） |
+| `demo.banner` | str 空 | `GET /api/v1/settings/banner` → 工作台顶部绿条 |
+| `kb.reject_threshold` | decimal 0.5 | **没人读**，备注写「预留：4C 才接到检索链路」 |
+| `stock.warn_ratio` | decimal 1.0 | **没人读**，备注写「预留：4C 做预警规则时接入」 |
+| `system.list_page_size` | int 20 | **没人读**，备注写「预留：前端各页仍用自己的默认值」 |
+
+种"看起来有用"的键是另一种假实现：等真去改的时候才发现改了没反应。
+页面在 `remark` 里出现「预留」二字时挂黄色 tag，一眼能看出哪些是真的。
+
+### D-018.3 审批门槛从常量改成"读库、默认在代码里"
+
+- **之前**：`APPROVAL_SECOND_LEVEL_THRESHOLD = Decimal("5000")`（`models/purchase.py` 的常量），
+  三处直接比大小。
+- **现在**：`services/purchase.approval_threshold(session)` 读 `sys_config`，
+  读不到（新库 / 种子没跑 / 行被删）就退回那个常量。
+
+**默认值必须在代码里**：配置表空着不该让建单报 500。缓存 60 秒 + 写配置时清缓存，
+所以同一进程里"改完下一次请求就生效"。
+
+### D-018.4 操作日志：中间件写，业务只补一句话
+
+- **只记写操作**（POST/PUT/PATCH/DELETE）：GET 访问日志里已有，重复记只是让表变大。
+  跳过 `/healthz` `/readyz` 与 `/api/v1/auth/refresh`（静默续期每次开页面都触发）。
+- **响应之后写**，独立 `session_scope()`：日志插入失败只记 warning，绝不影响业务响应。
+  对应地，`sys_oper_log` **不设外键**——`user_id=0` 表示未认证请求（登录失败、过期令牌也要留痕）。
+- **谁来告诉它"改了啥"**：`core/audit.set_detail(request, "5000 → 100")`。
+  这里有个坑值得记：一开始想用 **contextvar**，但 `BaseHTTPMiddleware` 把下游应用跑在子任务里，
+  子任务 `set` 的 contextvar **不会**回流给中间件（拿到的是上下文副本）。改用 `scope["state"]`，
+  同一个 dict 跨任务共享，实测能取到。用例 `test_update_writes_detail_into_oper_log` 守住这条。
+- **谁在操作**：`get_principal()` 里 `audit.set_actor()` 塞进同一个 `scope["state"]`。
+  顺带解释了为什么登录那一行的"操作人"是空的：login 接口还没走 `get_principal`。
+- `detail` 过 `logging.redact()` 再截断 2000 字；用例 `test_detail_is_redacted_and_truncated` 守住。
+
+### D-018.5 菜单码 25 → 27，两个码分开
+
+`system:config`（参数配置，含模型与环境回显）与 `system:log`（操作日志）**不合成一个**：
+合成之后要么谁都看不到日志，要么"能改配置"顺手把全公司操作记录也放开了。
+页面也拆成两个路由（`/settings/configs`、`/settings/logs`），而不是一个页面两个 tab——
+路由级权限比 tab 级 `v-if` 可靠：直接输 URL 也进不去。
+
+`banner` 接口**不要菜单码**：工作台人人能进，一句文案不该因为权限而空着。
+
+### D-018.6 表数 / 菜单码 / 测试数（4A）
+
+- 业务表 **32 → 34**（`sys_config`、`sys_oper_log`）；`tests/conftest.py` 的 `_ALL_TABLES` 同步 +
+  说明"操作日志每个写请求都会插一条，不清会把上一个用例的日志漂到下一个用例"。
+- 菜单码 **25 → 27**。
+- 测试 **258 → 270**（新增 `tests/test_settings.py` 12 条）。
+- 配置缓存跨用例必须清（`_reset_all_tables` 末尾 `clear_config_cache()`）：
+  否则上一个用例改的门槛会漂到下一个用例——这类"进程内缓存 + 每个用例清库"的组合最容易出鬼。
+
+### D-018.7 已知没做到的
+
+400 的 Toast 没截到图（同 D-017.5）：`ElMessage` 3 秒消失，工具往返比它长。
+文案由用例断言（「列表默认分页大小」必须是整数，收到「abc」），不假装截到。
+
+
+---
+
 

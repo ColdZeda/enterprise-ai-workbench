@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
+  ElAlert,
   ElCard,
   ElEmpty,
   ElSkeleton,
@@ -17,8 +18,26 @@ import { listPayablesApi } from '@/api/finance'
 import { listRequestsApi } from '@/api/purchase'
 import { listDraftsApi, listActionsApi, type ActionItem } from '@/api/assistant'
 import { handleRiskApi, listRisksApi, scanRiskApi, LEVEL_TAG, type RiskInfo } from '@/api/risk'
+import { getBannerApi } from '@/api/settings'
 
 const userStore = useUserStore()
+
+/**
+ * 横幅文案来自 `sys_config` 的 `demo.banner`（设置页可改）。
+ * 拉不到就不显示：一个文案接口挂了不该让整个工作台白屏。
+ */
+const bannerText = ref('')
+
+async function loadBanner() {
+  try {
+    const res = await getBannerApi()
+    bannerText.value = res.data.enabled ? res.data.text : ''
+  } catch {
+    bannerText.value = ''
+  }
+}
+
+onMounted(loadBanner)
 
 const loading = ref(true)
 
@@ -173,6 +192,14 @@ const statusTag = (status: string) => {
 
 <template>
   <div class="wb">
+    <el-alert
+      v-if="bannerText"
+      class="wb__banner"
+      type="success"
+      :closable="false"
+      show-icon
+      :title="bannerText"
+    />
     <div class="wb__hero">
       <div>
         <h2>{{ greeting }}，{{ name }}</h2>
@@ -294,6 +321,10 @@ const statusTag = (status: string) => {
 <style lang="less" scoped>
 .wb {
   padding: 16px;
+
+  &__banner {
+    margin-bottom: 12px;
+  }
 
   &__hero {
     display: flex;

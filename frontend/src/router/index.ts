@@ -408,6 +408,39 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
         }
       }
     ]
+  },
+  {
+    path: '/settings',
+    component: Layout,
+    redirect: '/settings/configs',
+    name: 'Settings',
+    meta: {
+      title: '设置',
+      icon: 'vi-ant-design:setting-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'configs',
+        component: () => import('@/views/Settings/Configs.vue'),
+        name: 'SettingsConfigs',
+        meta: {
+          title: '参数配置',
+          icon: 'vi-ant-design:control-outlined',
+          menu: 'system:config'
+        }
+      },
+      {
+        path: 'logs',
+        component: () => import('@/views/Settings/Logs.vue'),
+        name: 'SettingsLogs',
+        meta: {
+          title: '操作日志',
+          icon: 'vi-ant-design:profile-outlined',
+          menu: 'system:log'
+        }
+      }
+    ]
   }
 ]
 

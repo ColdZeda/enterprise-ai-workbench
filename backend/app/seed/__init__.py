@@ -37,6 +37,16 @@ from app.models.partner import (
 from app.models.prod import WorkOrder
 from app.models.purchase import Item, Supplier
 from app.models.sales import ORDER_CONFIRMED, SalesOrder
+from app.models.system import (
+    GROUP_KB,
+    GROUP_PURCHASE,
+    GROUP_STOCK,
+    GROUP_SYSTEM,
+    VALUE_DECIMAL,
+    VALUE_INT,
+    VALUE_STR,
+    SysConfig,
+)
 from app.schemas.purchase import RequestIn, RequestItemIn
 from app.services.numbering import business_date
 
@@ -233,6 +243,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
     await _seed_partner(session)
     await _seed_work_order(session)
     await _seed_agent_tasks(session)
+    await _seed_system(session)
     if not with_history:
         return {"depts": 4, "roles": 4, "users": 4}
     counts = await _seed_history(session, operator_id=1)
@@ -708,6 +719,71 @@ async def _seed_history(session: AsyncSession, *, operator_id: int) -> dict[str,
 
     logger.info("历史单据写入完成（2 单 / 5 条流水 / 2 张应付，其中 1 张逾期）")
     return {"suppliers": len(_SUPPLIERS), "items": len(_ITEMS), "requests": 2}
+
+
+async def _seed_system(session: AsyncSession) -> None:
+    """系统参数种子。
+
+    **只种两种键**：真的被代码读的，和明确标了"预留"的。
+    种一堆"看起来有用"的键，等到要改配置时才发现改了没反应——那是另一种假实现。
+
+    已接入的：
+    - `purchase.approval_threshold` → `services/purchase.py` 与 `services/draft.py`（新单生效）
+    - `demo.banner` → `/settings/banner` 接口（工作台横幅，刷新即可见）
+    """
+    rows: list[dict[str, object]] = [
+        {
+            "config_key": "purchase.approval_threshold",
+            "name": "二级审批金额门槛",
+            "config_value": "5000",
+            "value_type": VALUE_DECIMAL,
+            "group_code": GROUP_PURCHASE,
+            "remark": "单据合计超过它会被标记「需二级审批」。改完下一张新单生效，老单不回改。",
+        },
+        {
+            "config_key": "demo.banner",
+            "name": "工作台横幅文案",
+            "config_value": "",
+            "value_type": VALUE_STR,
+            "group_code": GROUP_SYSTEM,
+            "remark": "留空则不显示。改完刷新工作台即可看到，用于演示「配置改了立刻生效」。",
+        },
+        {
+            "config_key": "kb.reject_threshold",
+            "name": "知识库拒答阈值",
+            "config_value": "0.5",
+            "value_type": VALUE_DECIMAL,
+            "group_code": GROUP_KB,
+            "remark": "预留：4C 才接到检索链路上。现在改它没有反应，真正的阈值仍来自 .env。",
+        },
+        {
+            "config_key": "stock.warn_ratio",
+            "name": "库存预警系数",
+            "config_value": "1.0",
+            "value_type": VALUE_DECIMAL,
+            "group_code": GROUP_STOCK,
+            "remark": "预留：4C 做预警规则时接入（库存低于安全库存 × 系数时告警）。",
+        },
+        {
+            "config_key": "system.list_page_size",
+            "name": "列表默认分页大小",
+            "config_value": "20",
+            "value_type": VALUE_INT,
+            "group_code": GROUP_SYSTEM,
+            "remark": "预留：前端各页仍用自己的默认值，等统一抽屉时再收口。",
+        },
+    ]
+    inserted = 0
+    for raw in rows:
+        key = str(raw["config_key"])
+        exists = await session.execute(select(SysConfig.id).where(SysConfig.config_key == key))
+        if exists.first() is not None:
+            continue
+        session.add(SysConfig(**raw))
+        inserted += 1
+    if inserted:
+        await session.commit()
+        logger.info("系统参数写入 %s 条", inserted)
 
 
 async def main() -> None:

@@ -44,6 +44,7 @@ from app.models.purchase import (
     Supplier,
 )
 from app.schemas.purchase import RequestIn, RequestItemIn, RequestUpdate
+from app.services import settings as settings_service
 from app.services.numbering import next_no
 
 CENT = Decimal("0.01")
@@ -104,11 +105,24 @@ async def _build_items(
     return items, money(total)
 
 
+async def approval_threshold(session: AsyncSession) -> Decimal:
+    """二级审批门槛：**从 `sys_config` 读，读不到退回代码里的 5000**。
+
+    门槛放库里是为了"改完不重启就生效"（演示时能现场改一条配置给面试官看），
+    但默认值必须留在代码里——配置表空着（新库、种子没跑、被人删了一行）时，
+    业务不能因为缺一条配置就起不来。
+    """
+    return await settings_service.get_decimal(
+        session, "purchase.approval_threshold", default=APPROVAL_SECOND_LEVEL_THRESHOLD
+    )
+
+
 async def create_request(
     session: AsyncSession, principal: Principal, data: RequestIn
 ) -> PurchaseRequest:
     await _load_supplier(session, data.supplier_id)
     items, total = await _build_items(session, principal, data.items)
+    threshold = await approval_threshold(session)
 
     request = PurchaseRequest(
         no=await next_no(session, "pr"),
@@ -118,7 +132,7 @@ async def create_request(
         approval_status=APPROVAL_DRAFT,
         receipt_status=RECEIPT_STATUS_NONE,
         total_amount=total,
-        need_second_level=total > APPROVAL_SECOND_LEVEL_THRESHOLD,
+        need_second_level=total > threshold,
         reason=data.reason,
         remark=data.remark,
         version=0,
@@ -208,7 +222,7 @@ async def update_request(
             item.request_id = request.id
             session.add(item)
         request.total_amount = total
-        request.need_second_level = total > APPROVAL_SECOND_LEVEL_THRESHOLD
+        request.need_second_level = total > await approval_threshold(session)
 
     request.version += 1
     await session.commit()

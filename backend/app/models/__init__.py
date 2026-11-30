@@ -32,6 +32,7 @@ from app.models.purchase import (
 )
 from app.models.risk import BizRisk
 from app.models.sales import SalesOrder, SalesOrderItem
+from app.models.system import OperLog, SysConfig
 
 __all__ = [
     "AgentExecLog",
@@ -49,6 +50,7 @@ __all__ = [
     "KbChunk",
     "KbDocument",
     "Notice",
+    "OperLog",
     "PartnerConfig",
     "PartnerPerformance",
     "PartnerSettleFlow",
@@ -64,6 +66,7 @@ __all__ = [
     "SalesOrder",
     "SalesOrderItem",
     "Supplier",
+    "SysConfig",
     "User",
     "WorkOrder",
 ]

@@ -13,6 +13,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import audit
 from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.errors import UnauthorizedError
@@ -82,7 +83,10 @@ async def get_principal(request: Request, session: SessionDep) -> Principal:
         raise UnauthorizedError("账号已被禁用")
     if user.token_version != payload.version:
         raise TokenError("登录状态已失效，请重新登录")
-    return await compute_principal(session, user)
+    principal = await compute_principal(session, user)
+    # 审计用：把"谁在操作"放进 scope，中间件写 sys_oper_log 时取（见 core/audit.py）
+    audit.set_actor(request, user_id=user.id, username=user.username)
+    return principal
 
 
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

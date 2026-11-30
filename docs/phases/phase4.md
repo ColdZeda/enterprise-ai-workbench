@@ -1,32 +1,114 @@
 # phase4 — 补齐与交付
 
 > 对应 `docs/plan.md` §7「期四」。阶段结束封口。
+> 起点：32 张业务表 / 25 个菜单码 / 258 个测试；剩 7 张表 + 若干页面（见 `STATUS.md`）。
 
 ## 目标
 
 补齐参照项目有、我们还没做的部分，并把工程加固到"能在真实环境跑"。
 
-## 任务
+**分四段做，每段独立验收、独立提交**（一次做 7 张表 + 6 个页面会让验收变成"看起来都做了"，
+前三次翻车都出在这里：`phase3.md` 的门槛从 11-29 挂到 12-01 没人碰）。
 
-### 补齐
-- [ ] 智能体搭建 3 子页（简易 / 高级 / 执行记录）
-      —— **高级智能体只做真实固定链，不做 DAG**；若要节点执行须单独立项
+| 段 | 名字 | 表 | 页面 | 菜单码 |
+|---|---|---|---|---|
+| **4A** | 基础配置与审计 | `sys_config`、`sys_oper_log` | 设置（参数配置 / 模型与环境 / 操作日志） | `system:config`、`system:log` |
+| **4B** | 智能体搭建 | `agent_config`、`agent_exec_record` | 智能体搭建 3 子页（简易 / 高级 / 执行记录） | `agent:build`、`agent:record` |
+| **4C** | 库存与知识库补口 | `inv_stock_warn`、`kb_doc_version`、`kb_chat_history` | 库存预警（库存页新 tab）、消息中心整页、批量导入导出最小版 | `inv:warn`、`notice:center`、`md:import` |
+| **4D** | 加固与交付 | — | — | — |
+
+排序理由：4A 的 `sys_oper_log` 是后面三段"有没有真的跑到"的证据来源（谁在什么时候点了什么），
+先有它，4B/4C 的验收不必再靠手工记；`sys_config` 是 4B 智能体参数的落点。
+
+---
+
+## 4A · 基础配置与审计
+
+### 表
+
+- [x] `sys_config`：`config_key` + `config_value` + `value_type` + `group_code` + `name` + `remark`
+      + `updated_by` + 时间戳；**`UNIQUE(enterprise_id, config_key)`** —— 迁移 `0010`
+- [x] `sys_oper_log`：`trace_id` / `user_id` / `username` / `module` / `action` / `method` / `path`
+      / `target_type` / `target_id` / `detail` / `ip` / `status_code` / `duration_ms` / 时间戳
+      + 三个索引（企业+时间、user+时间、module+action）
+
+### 红线（写进代码注释，不靠自觉）
+
+- **敏感配置不进库**：`secret_key`、数据库口令、模型 API key 一律留在 `.env`。
+  `sys_config` 只放**业务可调参数**（审批金额门槛、库存预警阈值、KB 拒答阈值下限、列表默认页大小）。
+  理由：能读 DB 的人就能读全部配置，等于把密钥铺开。
+- **模型配置页只读回显**：`EAW_*_PROVIDER` / 模型名 / 阈值来源照 `.env` 显示，改要改 `.env` 并重启。
+  不做"页面改 provider"——那会让 `settings` 出现两个真相来源。
+- **操作日志不进业务事务**：中间件在**响应之后**用独立会话写，写失败只记 warning，不影响业务响应。
+  `detail` 走日志脱敏函数 + 截断 2 KB；GET 不记（访问日志已有）。
+
+### 接口
+
+- [x] `GET /api/v1/settings/configs`（按 `group_code` 分组返回）、`PUT /api/v1/settings/configs`（批量改，带 `value_type` 校验）
+- [x] `GET /api/v1/settings/oper-logs`（分页 + `module` / `action` / `user_id` / 时间段过滤）
+- [x] `GET /api/v1/settings/runtime`（只读回显：环境、provider 三档、阈值、版本）
+- [x] 另有 `GET /api/v1/settings/banner`（**无菜单码**：工作台横幅文案，见下）
+
+### 页面
+
+- [x] `/settings`：三 tab（参数配置可编辑表格、模型与环境只读卡片、操作日志列表 + 过滤）
+      —— 实际做成**两个路由**：`/settings/configs`（参数配置 + 模型与环境卡片）、
+      `/settings/logs`（操作日志），各一个菜单码，谁也别替谁开门
+- [x] 参数改动后写一条 `sys_oper_log`（`module=settings`、`action=update_config`）
+
+### 验收
+
+- [x] 改一个参数 → 刷新后仍在 → 操作日志里出现一条，`detail` 里是"从 X 改成 Y"
+- [x] 用 `sales01`（无 `system:config`）打开 `/settings` 看不到"参数配置"tab，直接调接口 403
+- [x] `detail` 里粘口令 / cookie / token 时被脱敏（用例断言，不靠人眼）
+
+### 4A 证据（2026-12-01）
+
+| 项 | 实测 |
+|---|---|
+| 表数 | 32 → **34**；菜单码 25 → **27**（`system:config`、`system:log`）；测试 258 → **270** |
+| 迁移 | `0010_sys_config_oper_log.py`；`upgrade head` 在 dev 库跑通 |
+| 配置真生效 | 门槛改 5000 → 100，`GET /settings/configs` 与 `approval_threshold()` 都变；改回 5000 复原 |
+| 横幅真生效 | `demo.banner` 填「演示环境：数据可随意改，AI 只出草稿」→ 工作台顶部出现绿条（截图 `settings-banner-workbench.png`） |
+| 审计真落库 | 保存配置后 `sys_oper_log` 出现 `module=settings / action=update_config / 200 / 20ms`，`detail`＝「二级审批金额门槛（purchase.approval_threshold）5000 → 100；工作台横幅文案（demo.banner） → 演示环境：…」（截图 `settings-oper-log.png`） |
+| 顺带验到 | `kb_reseed` 的 6 次上传也被自动记成 `module=kb / action=create`；登录记 `module=auth`，`user_id=0`（登录接口还没走到 `get_principal`，如实记"未认证"） |
+| 失败路径 | `system.list_page_size` 填 `abc` → **400**，`detail` 为空（校验在 `set_detail` 之前就抛了）；库里两次尝试各留一行 `status_code=400` |
+| **没截到的** | 400 的 Toast：`ElMessage` 3 秒消失，工具往返比它长（与 `D-017.5` 同一个坑）。消息文案由用例断言「必须是整数」，没假装截到图 |
+
+
+---
+
+## 4B · 智能体搭建
+
+- [ ] `agent_config`：简易 / 高级两形态合一表（`mode` = simple / advanced），高级只存**固定链**定义
+      （**不做 DAG、不做节点表**，参照的节点表本身不执行）
+- [ ] `agent_exec_record`：一次执行的完整记录（输入 / 步骤 / 输出 / 耗时 / 状态），与已有
+      `agent_task`（任务定义）、`agent_exec_log`（单步日志）区分：**task 是"要做什么"，record 是"这次做得怎样"**
+- [ ] 3 子页：简易智能体（表单 + 试跑）、高级智能体（固定链选择 + 试跑）、执行记录（列表 + 抽屉看步骤）
+- [ ] 试跑走已有 Gateway + ToolPolicy，**不新增工具档位**
+
+## 4C · 库存与知识库补口
+
+- [ ] `inv_stock_warn`：预警规则（物料 / 阈值 / 启用）+ 触发记录；页面挂在库存页
+- [ ] `kb_doc_version`：文档版本历史表（现在版本号在 `kb_document` 上，历史只在内存里）
+- [ ] `kb_chat_history`：问答历史（问题 / 答案 / 命中块 / 是否拒答），页面在知识库问答侧栏
+- [ ] 消息中心整页（`sys_notice` 已有，缺的是"全部消息"页面）
+- [ ] 批量导入导出最小版：客户 + 物料两个模板（下载模板 / 上传 / 逐行校验 / 错误行回报）
+
+## 4D · 加固与交付
+
 - [ ] 附件安全收尾（MIME 嗅探、大小限制、访问鉴权、卷备份）
 - [ ] 依赖漏洞扫描（`pip-audit` / `pnpm audit`）
-
-### 加固
 - [ ] E2E（Playwright）：登录 → 建申请 → 审批 → 收货 → AI 草稿 → 确认
-- [ ] 前端 `vue-tsc` 严格通过；eslint / prettier 全绿
 - [ ] 迁移回滚演练（生产形态）
-
-### 交付
-- [ ] 三容器 compose（api / pg / nginx）
+- [ ] 三容器 compose（api / pg / web）
 - [ ] **2C2G 实测**：冷启动、上传解析、检索、备份的资源占用（实测数据写进 README，不用镜像大小估算）
 - [ ] `repo/README.md` 重写（含截图、演示地址、架构图）
-- [ ] 顶层 `E:\projects\readme.md` 加本项目一行（需有仓库地址与演示地址）
 
 ## 门槛
 
+- [ ] 7 张表全部落地，`upgrade head` / `downgrade` 可回滚，`_ALL_TABLES` 同步（**否则下一个用例被上一个打翻**）
+- [ ] 新页面都真机点过：成功路径 + 一条失败路径（403 / 校验错）
 - [ ] 新机器上 `docker compose up` 一条命令起来，进去就有完整演示数据
 - [ ] 断网 / 无模型 key 时功能不塌
 - [ ] 2C2G 上内存实测 ≤ 600 MB，且有记录

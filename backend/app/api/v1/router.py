@@ -21,6 +21,7 @@ from app.api.v1 import (
     purchase,
     risk,
     sales,
+    settings,
 )
 
 api_router = APIRouter()
@@ -40,3 +41,4 @@ api_router.include_router(partner.router, prefix="/partner", tags=["partner"])
 api_router.include_router(risk.router, prefix="/risk", tags=["risk"])
 api_router.include_router(agent.router, prefix="/agent", tags=["agent"])
 api_router.include_router(notice.router, prefix="/notice", tags=["notice"])
+api_router.include_router(settings.router, prefix="/settings", tags=["settings"])

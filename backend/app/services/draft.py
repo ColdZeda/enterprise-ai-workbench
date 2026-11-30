@@ -30,7 +30,6 @@ from app.models.ai import REVIEW_CONFIRMED, REVIEW_REJECTED, AiAction, AiDraft
 from app.models.base import STATUS_ENABLED
 from app.models.purchase import (
     APPROVAL_DRAFT,
-    APPROVAL_SECOND_LEVEL_THRESHOLD,
     RECEIPT_STATUS_NONE,
     Item,
     PurchaseRequest,
@@ -40,7 +39,7 @@ from app.models.purchase import (
     Supplier,
 )
 from app.services.numbering import next_no
-from app.services.purchase import line_amount, money
+from app.services.purchase import approval_threshold, line_amount, money
 
 DRAFT_TYPE_PURCHASE_REQUEST = "purchase_request"
 
@@ -483,6 +482,7 @@ async def confirm_draft(
             )
         )
     total = money(total)
+    threshold = await approval_threshold(session)
 
     request = PurchaseRequest(
         no=await next_no(session, "pr"),
@@ -494,7 +494,7 @@ async def confirm_draft(
         approval_status=APPROVAL_DRAFT,
         receipt_status=RECEIPT_STATUS_NONE,
         total_amount=total,
-        need_second_level=total > APPROVAL_SECOND_LEVEL_THRESHOLD,
+        need_second_level=total > threshold,
         source_draft_id=draft.id,
         reason=str(payload.get("reason") or "")[:255] or None,
         version=0,

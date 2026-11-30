@@ -16,6 +16,7 @@ from app.core.db import dispose_engine, session_scope
 from app.main import create_app
 from app.seed import DEMO_PASSWORD, seed_demo_data
 from app.services.auth import reset_throttle
+from app.services.settings import clear_cache as clear_config_cache
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -51,6 +52,10 @@ async def _cleanup_engine() -> AsyncIterator[None]:
 # 显式列出所有业务表：业务表的 enterprise_id 是普通列（plan §3.5 不建组合外键），
 # 所以 TRUNCATE 的 CASCADE 到不了它们，必须自己点全。
 _ALL_TABLES = (
+    "sys_config",
+    # 操作日志没有外键、也不会被业务引用，但它由中间件在**每个写请求**后插入一条；
+    # 不清它，上一个用例的日志会漂到下一个用例的分页断言里
+    "sys_oper_log",
     "sys_notice",
     "agent_exec_log",
     "agent_task",
@@ -99,6 +104,8 @@ async def _reset_all_tables(*, with_history: bool) -> None:
         ):
             await session.execute(text(f"ALTER SEQUENCE {sequence} RESTART WITH 1"))
         await seed_demo_data(session, with_history=with_history)
+    # 配置有 60 秒进程内缓存，跨用例必须清：否则上一个用例改的门槛会漂到下一个用例
+    clear_config_cache()
 
 
 @pytest.fixture
