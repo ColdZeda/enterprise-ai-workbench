@@ -5,13 +5,14 @@
 ## 接手清单（上下文压缩后从这里开始）
 
 1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase3.md`
-2. **期二封口，期三的「3-前置」也全部完成**（人工业务链界面：建单→提交→审批→收货→库存→应付→付款）。
-   下一步是 plan §7 的 **3A-1 知识库**：先把技术方案定下来（切片粒度 / 向量模型走远程还是本地 / 拒答阈值），再动手写
+2. **期二封口，期三的「3-前置」全部完成，3A-1 已开工**（provider 层 / 切片器 / 检索探针已过，
+   表还没建）。方案与实测写在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
+   **先读那一节再动手**——里面有拒答阈值 0.5 的依据和"为什么 prod 不跑精排"的实测数据
 3. 动手前先跑一遍确认环境没坏：
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 102 passed，约 100 秒
+   uv run pytest                                  # 全量 133 passed，约 120 秒
    ```
 4. 起两个服务（开发时要两个终端）：
    ```powershell
@@ -23,15 +24,16 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三的「3-前置」完成。** 现在停在期三 3A 的门口。
+**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 开工。** 现在在 3A-1 的中段。
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾，3A-1 / 3A-2 / 3B / 3C 未开始
+- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；3A-1 起了 provider 层、切片器、检索探针，
+  **表还没建**；3A-2 / 3B / 3C 未开始
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **102 测试**）
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **133 测试**）
 + frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
@@ -47,7 +49,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **17 张表、102 个测试全绿**，ruff / mypy strict（67 文件）干净；前端 `ts:check` 与 `build` 通过
+- **17 张表、133 个测试全绿**，ruff / mypy strict（72 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -65,16 +67,17 @@
 
 ## 下一步
 
-**期三 3-前置 已全部完成**：建单 → 提交 → 审批 → 收货 → 库存 → 应付 → 付款，整条人在界面上点点点就能走完。
-清单在 `docs/phases/phase3.md`。
+**当前在 3A-1 知识库的中段。** 已完成：provider 层（向量 / 精排各三档）、切片器、检索探针。
+没做：建表与迁移、上传与解析、检索服务与问答接口、前端两个页面、权限与版本。
 
-接下来按 plan §7 走，顺序：
+顺序按依赖排：
 
-1. **3A-1 知识库**：文档上传/切片/权限/版本恢复/问答/拒答（出口：能问答且能拒答，引用可展开）
-2. 3A-2 CRM（客户/公海/跟进/日报，出口：公海回收定时任务跑通）
-3. 3B 销售订单 + 出库 + 经营日报（应付付款页已在 3-前置 做完）
-4. 3C 工单 + 合伙人 + 风险扫描 + 智能体任务 + 站内消息
-5. 期四：阿里云 2C2G 部署（与 commerce-core / grounded-qa 三选一，先量内存）
+1. **表 + 迁移**：`kb_document`（分类 / 可见范围 / `vector_status` / `chunk_count`）+ `kb_chunk`（`vector(1024)`）
+2. **解析与入库**：md / txt / docx / pdf（PDF 只取文本层 + 页码），切片复用 `app/kb/chunking.py`
+3. **检索服务**：向量召回 20 → 精排 → **阈值 0.5 判拒答** → 返回引用（`section_path` 切片里已带）
+4. **问答接口**：降级链 local → remote → off（关键词 + `to_tsvector`）
+5. **前端**：知识库管理页 + 问答页（引用抽屉）
+6. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
 
 ## 已完成（期二 · 前端）
 
@@ -123,6 +126,18 @@
 
 截图在 `docs/evidence/phase3/`（`approve-flow.png` / `receipts.png` / `stock-flow.png` / `payables.png` / `payment-dialog.png`）。
 
+## 已完成（期三 · 3A-1，进行中）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| provider 层 | `backend/app/kb/{embedding,rerank}.py` | 向量与精排各三档 `local / remote / off`；local 懒加载 + `asyncio.to_thread`；remote 走 OpenAI 兼容 `/embeddings` 与百炼 rerank |
+| 错误分层 | `backend/app/kb/errors.py` | provider 失败**显式抛异常**（与网关的"永不抛"相反），降级决定留给检索层 |
+| 切片器 | `backend/app/kb/chunking.py` | 标题层级为边界 + 段落优先装块 + 超长按句切 + overlap 60 + **代码块整体保留**；输出带 `section_path` |
+| 配置 | `app/core/config.py` | `EAW_EMBED_*` / `EAW_RERANK_*`；`embed_dim` 默认 **1024**（表结构级约束） |
+| 探针 | `backend/scripts/probe_kb_retrieval.py` | 297 块 / 20 题：`recall@5` **15/15**，可答分数 0.876–0.999 vs 不可答 **≤0.087** |
+| 语料 | `seed/kb/` | 6 篇种子制度 / 流程 / 手册，约 7 500 字，切 42 块，逐条对齐代码行为 |
+| 测试 | `tests/test_kb_{providers,chunking}.py` | 31 个新用例，**不需要 DB / 真模型 / 网络** |
+
 ## 卡点
 
 无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
@@ -153,6 +168,6 @@
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**102 条**，约 100 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**133 条**，约 120 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 12 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
