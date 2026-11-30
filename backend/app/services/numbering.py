@@ -23,13 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 
-DocKind = Literal["pr", "receipt", "payment"]
+DocKind = Literal["pr", "receipt", "payment", "so"]
 
 _SEQUENCES: Final[dict[str, tuple[str, str]]] = {
     # kind: (sequence 名, 单号前缀)
     "pr": ("seq_pr_request_no", "PR"),
     "receipt": ("seq_pr_receipt_no", "RC"),
     "payment": ("seq_fin_payment_no", "PM"),
+    "so": ("seq_so_order_no", "SO"),
 }
 
 # 允许 9999 号以后继续增长，只是位数会变长；不是错，只是不好看

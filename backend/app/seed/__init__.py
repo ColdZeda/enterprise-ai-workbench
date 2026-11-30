@@ -27,6 +27,7 @@ from app.models.crm import CrmCustomer
 from app.models.finance import Payable
 from app.models.org import Department, Enterprise, Role, User
 from app.models.purchase import Item, Supplier
+from app.models.sales import ORDER_CONFIRMED, SalesOrder
 from app.schemas.purchase import RequestIn, RequestItemIn
 
 logger = get_logger(__name__)
@@ -159,6 +160,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
             Menu.CRM_PUBLIC,
             Menu.CRM_FOLLOW,
             Menu.CRM_DAILY,
+            Menu.SO_ORDER,
+            Menu.SO_REPORT,
         ],
         data_scope=DATA_SCOPE_SELF,
     )
@@ -166,7 +169,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         session,
         code="warehouse",
         name="仓管",
-        menu_codes=[Menu.TODO, Menu.ITEM, Menu.STOCK, Menu.KB_ASK],
+        menu_codes=[Menu.TODO, Menu.ITEM, Menu.STOCK, Menu.KB_ASK, Menu.SO_SHIP],
         data_scope=DATA_SCOPE_DEPT,
     )
 
@@ -205,6 +208,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
 
     await _seed_catalog(session)
     await _seed_customers(session)
+    await _seed_sales_order(session)
     if not with_history:
         return {"depts": 4, "roles": 4, "users": 4}
     counts = await _seed_history(session, operator_id=1)
@@ -411,6 +415,59 @@ async def _seed_customers(session: AsyncSession) -> None:
         )
         if exists.scalar_one_or_none() is None:
             session.add(CrmCustomer(**raw))
+    await session.commit()
+
+
+async def _seed_sales_order(session: AsyncSession) -> None:
+    """一张已确认的销售单，留给"仓管出库"这条动线。
+
+    走真实服务建单（金额与单号都由服务端算），再把状态置成「已确认」——
+    这样演示时用 `wh01` 登录就能直接点出库。
+    """
+    existing = (await session.execute(select(func.count()).select_from(SalesOrder))).scalar_one()
+    if existing:
+        return
+    customer = (
+        await session.execute(select(CrmCustomer).where(CrmCustomer.phone == "13800000001"))
+    ).scalar_one_or_none()
+    sales = (
+        await session.execute(select(User).where(User.username == "sales01"))
+    ).scalar_one_or_none()
+    wanted = ("IT-001", "IT-002")
+    items = {
+        row.code: row
+        for row in (await session.execute(select(Item).where(Item.code.in_(wanted)))).scalars()
+    }
+    if customer is None or sales is None or len(items) < len(wanted):
+        return
+
+    # 延迟导入：seed 被 services 反向引用会形成循环
+    from app.services.sales import create_order
+
+    principal = Principal(
+        user_id=sales.id,
+        username="sales01",
+        real_name=sales.real_name,
+        dept_id=sales.dept_id,
+        is_super=False,
+        data_scope=DATA_SCOPE_SELF,
+    )
+
+    def _sale_price(code: str) -> Decimal:
+        # 演示价 = 采购价 × 2，写死在种子里，不要当成业务规则
+        return (items[code].purchase_price * 2).quantize(Decimal("0.01"))
+
+    order = await create_order(
+        session,
+        principal,
+        customer_id=customer.id,
+        raw_items=[
+            {"item_id": items[code].id, "qty": qty, "unit_price": _sale_price(code)}
+            for code, qty in (("IT-001", Decimal("10")), ("IT-002", Decimal("5")))
+        ],
+        remark="演示单：已确认，等仓管出库",
+    )
+    order.status = ORDER_CONFIRMED
     await session.commit()
 
 

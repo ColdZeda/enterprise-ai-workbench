@@ -15,6 +15,7 @@ from app.api.v1 import (
     meta,
     org,
     purchase,
+    sales,
 )
 
 api_router = APIRouter()
@@ -28,3 +29,4 @@ api_router.include_router(finance.router, prefix="/fin", tags=["finance"])
 api_router.include_router(assistant.router, prefix="/assistant", tags=["assistant"])
 api_router.include_router(kb.router, prefix="/kb", tags=["kb"])
 api_router.include_router(crm.router, prefix="/crm", tags=["crm"])
+api_router.include_router(sales.router, prefix="/so", tags=["sales"])

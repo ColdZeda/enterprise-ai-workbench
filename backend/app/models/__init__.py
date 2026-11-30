@@ -21,6 +21,7 @@ from app.models.purchase import (
     ReceiptItem,
     Supplier,
 )
+from app.models.sales import SalesOrder, SalesOrderItem
 
 __all__ = [
     "AiAction",
@@ -42,6 +43,8 @@ __all__ = [
     "Receipt",
     "ReceiptItem",
     "Role",
+    "SalesOrder",
+    "SalesOrderItem",
     "Supplier",
     "User",
 ]

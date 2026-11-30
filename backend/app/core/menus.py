@@ -35,6 +35,10 @@ class Menu:
     CRM_PUBLIC: Final = "crm:public"
     CRM_FOLLOW: Final = "crm:follow"
     CRM_DAILY: Final = "crm:daily"
+    # 销售订单
+    SO_ORDER: Final = "so:order"
+    SO_SHIP: Final = "so:ship"
+    SO_REPORT: Final = "so:report"
 
 
 ALL_MENU_CODES: Final = (
@@ -54,4 +58,7 @@ ALL_MENU_CODES: Final = (
     Menu.CRM_PUBLIC,
     Menu.CRM_FOLLOW,
     Menu.CRM_DAILY,
+    Menu.SO_ORDER,
+    Menu.SO_SHIP,
+    Menu.SO_REPORT,
 )
