@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
@@ -26,9 +27,11 @@ from app.schemas.kb import (
     DocumentDetailOut,
     DocumentOut,
     HitOut,
+    KbHistoryOut,
     UploadResultOut,
     VersionOut,
 )
+from app.services import kb_history
 from app.services.kb import embed_document, ingest_document, restore_version
 
 router = APIRouter()
@@ -194,8 +197,36 @@ async def reindex_document(
 
 @router.post("/ask", response_model=ApiEnvelope, summary="知识库问答")
 async def ask(principal: AskAccess, session: SessionDep, payload: AskIn) -> ApiEnvelope:
+    began = time.perf_counter()
     result = await search(session, principal, payload.question)
     conf = get_settings()
+    elapsed = int((time.perf_counter() - began) * 1000)
+
+    # 记一条历史再返回。**拒答也记**——"问过但没答案"正是要复盘的那类问题。
+    await kb_history.record(
+        session,
+        user_id=principal.user_id,
+        question=result.question,
+        answer=result.answer,
+        rejected=result.rejected,
+        reason=result.reason,
+        threshold=conf.kb_answer_min_score,
+        hits=[
+            {
+                "chunk_id": hit.chunk_id,
+                "doc_id": hit.doc_id,
+                "title": hit.doc_title,
+                "section_path": hit.section_path,
+                "score": hit.score,
+            }
+            for hit in result.hits
+        ],
+        provider=None,
+        fallback_reason=",".join(result.degraded) or None,
+        cost_ms=elapsed,
+    )
+    await session.commit()
+
     return ok(
         AnswerOut(
             question=result.question,
@@ -207,3 +238,25 @@ async def ask(principal: AskAccess, session: SessionDep, payload: AskIn) -> ApiE
             threshold=conf.kb_answer_min_score,
         ).model_dump()
     )
+
+
+@router.get("/history", response_model=ApiEnvelope, summary="我的问答历史")
+async def list_history(
+    principal: AskAccess,
+    session: SessionDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ApiEnvelope:
+    """只看自己的：`user_id` 进 WHERE，别人问你也不知道问过。
+    **不提供"管理员看全员"**——问答里有报价与制度原文，多一个口子就多一次解释。
+    """
+    rows, total = await kb_history.list_mine(
+        session, principal.user_id, page=page, page_size=page_size
+    )
+    page_result = PageResult[KbHistoryOut](
+        items=[KbHistoryOut.model_validate(row) for row in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+    return ok(page_result.model_dump())

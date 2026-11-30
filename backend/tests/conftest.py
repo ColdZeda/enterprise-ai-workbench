@@ -55,6 +55,8 @@ _ALL_TABLES = (
     "sys_config",
     "agent_exec_record",
     "agent_config",
+    "kb_chat_history",
+    "inv_stock_warn",
     # 操作日志没有外键、也不会被业务引用，但它由中间件在**每个写请求**后插入一条；
     # 不清它，上一个用例的日志会漂到下一个用例的分页断言里
     "sys_oper_log",

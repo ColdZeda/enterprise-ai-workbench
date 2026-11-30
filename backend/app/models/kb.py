@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -25,6 +25,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -140,3 +141,37 @@ class KbChunk(Base, TimestampMixin, EnterpriseScopedMixin):
         String(64), nullable=False, server_default=sa_text("''")
     )
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KbChatHistory(Base, TimestampMixin, EnterpriseScopedMixin):
+    """一次问答的历史记录。
+
+    **用户只能看自己的**（`user_id` 进 WHERE），不做"管理员看全员"——
+    问答里会出现供应商报价与制度原文，多一个口子就多一次解释。
+
+    存 `hits` 是为了回答"当时为什么这么答"：命中块 id、文档标题、章节路径、分数。
+    不存命中的**原文全文**（`kb_chunk` 里有，按 id 回查即可），避免同一段话存两遍。
+    """
+
+    __tablename__ = "kb_chat_history"
+    __table_args__ = (
+        Index("ix_kb_chat_history_ent_user", "enterprise_id", "user_id", "created_at"),
+        CheckConstraint("rejected IN (true, false)", name="rejected_bool"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str | None] = mapped_column(Text)
+    # true = 拒答（没命中 / 分数低于阈值）；reason 记 no_hits / low_score
+    rejected: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_text("false"))
+    reason: Mapped[str | None] = mapped_column(String(32))
+    threshold: Mapped[float | None] = mapped_column(Float)
+    # [{chunk_id, doc_id, title, section_path, score}]
+    hits: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=sa_text("'[]'::jsonb")
+    )
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=sa_text("0"))
+    provider: Mapped[str | None] = mapped_column(String(16))
+    fallback_reason: Mapped[str | None] = mapped_column(String(64))
+    cost_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=sa_text("0"))

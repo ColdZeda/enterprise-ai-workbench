@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -91,3 +92,23 @@ class AnswerOut(BaseModel):
     degraded: list[str]
     hits: list[HitOut]
     threshold: float
+
+
+class KbHistoryOut(BaseModel):
+    """问答历史。`hits` 里**没有原文**：只留 id / 标题 / 章节 / 分数，
+    要看原文按 `chunk_id` 回查 `kb_chunk`——同一段话不在两处存。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    question: str
+    answer: str | None
+    rejected: bool
+    reason: str | None
+    threshold: float | None
+    hits: list[dict[str, Any]]
+    hit_count: int
+    provider: str | None
+    fallback_reason: str | None
+    cost_ms: int
+    created_at: datetime

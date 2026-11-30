@@ -1147,6 +1147,62 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
 可用性靠两处兜：后端用例断言文案；前端在 `save()` 里先 `JSON.parse` 再提交，
 写错 JSON 当场提示、不发请求。
 
+---
+
+## D-020 · 期四 4C-1：库存预警台账 + 问答历史（2026-12-01）
+
+### D-020.1 **`kb_doc_version` 决定不做**（与 plan §3.1 的偏离，写清楚）
+
+`plan.md` §3.1 把它列为"对等实现"（10 字段）。做到 4C 时先读了现有实现：
+
+- 版本历史**已经存在**：`kb_document` 有 `UNIQUE(enterprise_id, title, version)` 与 `is_current`，
+  同名重传就是一个新行、旧行置 `is_current=false`；
+- 而且**有现成接口**：`GET /kb/documents/{id}/versions` 与 `POST /kb/documents/{id}/restore`
+  （3A-1 做的，真机验过回滚）；
+- 检索只认 `is_current`（`kb/search.py`），所以旧版不会混进问答。
+
+再建一张 `kb_doc_version` 就是**同一事实两份存储**：回滚时既要改 `kb_document.is_current`、
+又要同步版本表，漏一处就出现"文档说 v3、版本表说 v2"。
+这正是 4A 种子里"看起来有用、实际没人读"的另一种形态，比空表更糟——它会引诱后来者去维护它。
+
+**结论：不做这张表，表数目标 39 → 实际 38。** 如果将来要"版本备注 / 谁在什么时候上传的"
+这类**增量信息**，那时再加列或加表都行；现在没有这个需求。
+
+（这条同时解释了为什么 STATUS 里写"期四剩 1 张表就是它，决定不做"。）
+
+### D-020.2 库存预警：台账，不是规则表
+
+- 规则只有一条，而且早就存在：`md_item.safety_stock × sys_config.stock.warn_ratio`。
+  再建"预警规则表"就会出现"物料上有安全库存、规则表里又有阈值"的双真相。
+- `inv_stock_warn` 存**扫描结果**：`stock_num / safety_stock / threshold / gap_qty / level / status`，
+  `status='open'` 时同物料只允许一条（**部分唯一索引** `WHERE status='open'`），
+  恢复后 `closed` + `closed_at`，行不删。
+- 与 `biz_risk` 的分工：`biz_risk` 是待办中心的风险项（要人点"已处理"），
+  这张表自动开自动关（不需要人处理）。两者都由 `risk.collect()` 的同一份事实驱动，但状态机不同，
+  所以不合并。
+- **4A 的「预留」配置在这里兑现**：`stock.warn_ratio` 以前改了没反应，现在是一个真被读的参数，
+  种子里那句"预留"已改成"4C 已接通"。用例 `test_ratio_from_config_drives_the_threshold` 守住。
+- `/inv/low-stock` 也改成同一口径（安全库存 × 系数）：工作台说"2 个要补"、台账说"3 个"这种
+  两个页面各说各的，是最容易在演示时被问住的地方。
+  `biz_risk` 的库存风险项**不动**（3C 已验证过的行为，4C 不顺手改别人的口径）。
+
+### D-020.3 问答历史：拒答也记，只给本人看
+
+- 写入口只在 `/kb/ask` 成功之后一处（`services/kb_history.record()`，不 commit，跟调用方一起提交）；
+- **拒答也记**：`rejected=true, reason=no_hits|low_score, hit_count=0`——"问过但没答案"正是要复盘的问题；
+- `hits` 只存 `chunk_id / doc_id / title / section_path / score`，**不存原文**：
+  原文在 `kb_chunk` 里，按 id 回查，同一段话不在两处存；
+- 只给本人看：`user_id` 进 WHERE，不做"管理员看全员"——问答里有报价与制度原文，多一个口子就多一次解释；
+- 前端在问答页加「我的提问记录」抽屉，点一条把问题填回输入框（已答的会重问一次，
+  因为答案可能已过期——不缓存答案，避免"看到一个月的旧回答"）。
+
+### D-020.4 表数 / 菜单码 / 测试数（4C-1）
+
+- 业务表 **36 → 38**（`inv_stock_warn`、`kb_chat_history`）；`reset_demo` 现在打印 **38 张表**。
+- 菜单码 **29 → 30**（`inv:warn`；问答历史复用 `kb:ask`，不新开码）。
+- 测试 **285 → 295**（`tests/test_stock_warn.py` 6 条 + `tests/test_kb_history.py` 4 条）。
+
+
 
 
 ---

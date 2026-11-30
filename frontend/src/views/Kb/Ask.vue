@@ -1,14 +1,37 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElAlert, ElButton, ElCard, ElInput, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElCard, ElDrawer, ElEmpty, ElInput, ElTag } from 'element-plus'
 
-import { askKbApi, KB_DEGRADED_LABEL, KB_REJECT_LABEL } from '@/api/kb'
-import type { KbAnswer, KbHit } from '@/api/kb'
+import dayjs from 'dayjs'
+import { askKbApi, KB_DEGRADED_LABEL, KB_REJECT_LABEL, listKbHistoryApi } from '@/api/kb'
+import type { KbAnswer, KbHit, KbHistory } from '@/api/kb'
 
 const question = ref('')
 const asking = ref(false)
 const result = ref<KbAnswer | null>(null)
 const expanded = ref<number | null>(null)
+
+/* 历史抽屉：只显示自己的（后端 `user_id` 进 WHERE，没有"看全员"的口子） */
+const historyOpen = ref(false)
+const historyRows = ref<KbHistory[]>([])
+const historyLoading = ref(false)
+
+async function openHistory() {
+  historyOpen.value = true
+  historyLoading.value = true
+  try {
+    const res = await listKbHistoryApi({ page: 1, page_size: 50 })
+    historyRows.value = res.data.items || []
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function reuse(text: string, rejected: boolean) {
+  historyOpen.value = false
+  question.value = text
+  if (!rejected) ask()
+}
 
 const examples = ['撤销收货需要满足什么条件？', '应付的到期日怎么算？', 'AI 能直接帮我审批吗？']
 
@@ -78,6 +101,7 @@ function sectionOf(hit: KbHit): string {
       />
       <div class="ask-actions">
         <el-button type="primary" :loading="asking" @click="ask">提问</el-button>
+        <el-button @click="openHistory">我的提问记录</el-button>
         <el-button
           v-for="item in examples"
           :key="item"
@@ -122,6 +146,30 @@ function sectionOf(hit: KbHit): string {
         </div>
       </template>
     </el-card>
+
+    <el-drawer v-model="historyOpen" title="我的提问记录" size="560px">
+      <div v-loading="historyLoading">
+        <el-empty v-if="!historyLoading && !historyRows.length" description="还没问过" />
+        <div
+          v-for="row in historyRows"
+          :key="row.id"
+          class="history-row"
+          @click="reuse(row.question, row.rejected)"
+        >
+          <div class="history-head">
+            <span class="history-q">{{ row.question }}</span>
+            <el-tag v-if="row.rejected" size="small" type="info">已拒答</el-tag>
+            <el-tag v-else size="small" type="success">已回答</el-tag>
+          </div>
+          <div class="history-meta">
+            {{ dayjs(row.created_at).format('MM-DD HH:mm') }} · 依据 {{ row.hit_count }} 条 ·
+            {{ row.cost_ms }} ms
+            <template v-if="row.fallback_reason">· 降级 {{ row.fallback_reason }}</template>
+          </div>
+          <div class="history-a">{{ row.answer ? plain(row.answer).slice(0, 80) : '—' }}</div>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -191,6 +239,30 @@ function sectionOf(hit: KbHit): string {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  color: #606266;
+}
+.history-row {
+  padding: 10px 0;
+  border-bottom: 1px dashed #ebeef5;
+  cursor: pointer;
+}
+.history-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.history-q {
+  font-weight: 600;
+  font-size: 13px;
+}
+.history-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+.history-a {
+  margin-top: 4px;
+  font-size: 12px;
   color: #606266;
 }
 </style>

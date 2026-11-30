@@ -127,3 +127,26 @@ export const restoreKbVersionApi = (id: number): Promise<IResponse<KbDocumentInf
 export const askKbApi = (question: string): Promise<IResponse<KbAnswer>> => {
   return request.post({ url: '/kb/ask', data: { question } })
 }
+
+/** 问答历史：`hits` 里没有原文，只有定位信息（按 chunk_id 回查切片） */
+export interface KbHistory {
+  id: number
+  question: string
+  answer: string | null
+  rejected: boolean
+  reason: string | null
+  threshold: number | null
+  hits: { chunk_id: number; doc_id: number; title: string; section_path: string; score: number }[]
+  hit_count: number
+  provider: string | null
+  fallback_reason: string | null
+  cost_ms: number
+  created_at: string
+}
+
+export const listKbHistoryApi = (params: {
+  page?: number
+  page_size?: number
+}): Promise<IResponse<PageResult<KbHistory>>> => {
+  return request.get({ url: '/kb/history', params })
+}

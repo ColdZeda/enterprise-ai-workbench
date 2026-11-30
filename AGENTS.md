@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四做到 4B 已完成）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四做到 4C-1 已完成）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -76,9 +76,9 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（285 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
-| 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **36 张**，plan §3.1 目标是 39 张，剩 3 张在期四 |
-| 菜单码 | **29 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
+| 测试 | `uv run pytest`（295 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
+| 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
@@ -89,7 +89,7 @@
 |---|---|---|
 | 1 | 配置文件含中文就崩（`UnicodeDecodeError: gbk`） | `alembic.ini` / `.env` 等**被外部工具读取**的配置一律纯 ASCII |
 | 2 | 用 shell 改源码后中文变乱码、字节丢失 | **源码只用结构化编辑工具改**；shell 只做只读检查与文件移动 |
-| 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 **36** 张表（`tests/conftest.py` 的 `_ALL_TABLES`，**加表要同步，否则下一个用例会被上一个用例的数据打翻**） |
+| 3 | `TRUNCATE enterprise CASCADE` 清不干净业务表 | `enterprise_id` 是普通列无外键；测试夹具显式列 **38** 张表（`tests/conftest.py` 的 `_ALL_TABLES`，**加表要同步，否则下一个用例会被上一个用例的数据打翻**） |
 | 4 | PowerShell 发中文 JSON body 变 ANSI 乱码 | 冒烟脚本用 Python + httpx（放 `backend/.scratch/`），不用 PowerShell |
 | 5 | `Decimal` 直接进 JSONB 会炸 | 台账写入前过 `ai/ledger.jsonable()` |
 | 6 | Vite dev server 报 `EBUSY ... .index.ts.<rand>.tmpdir` 后进程直接退出 | 编辑器原子写在 `src/` 留临时目录，Windows 上被监听就崩；`vite.config.ts` 的 `server.watch.ignored` 已挡，仍崩就重启 `pnpm dev` |
@@ -99,7 +99,7 @@
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
 | 11 | 后端数据变了，前端页面还是空的 / 旧的 | 模板 Layout 用 `<keep-alive>` 缓存路由组件，切回来**不会重跑 `onMounted`**；验证数据先 `location.reload()`，或导航到带不同 query 的 URL 强制整页加载 |
 | 12 | 枚举文案显示成原始码（`partially_paid` / `in`） | 状态机枚举**以模型/迁移里的 CHECK 约束为准**，`partial` vs `partially_paid` 这种错一天犯过两次 |
-| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。⚠️ **`app.seed` 不是重置脚本**：残留单据/库存它修不掉（`_seed_sales_order` 见"已有订单"还会跳过）。干净重灌两条命令：`uv run python scripts/reset_demo.py --yes`（清 **36** 张表 + **5** 序列 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇，**要后端在跑**）。两个脚本都自带 `sys.path` 修正，不用设 PYTHONPATH |
+| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。⚠️ **`app.seed` 不是重置脚本**：残留单据/库存它修不掉（`_seed_sales_order` 见"已有订单"还会跳过）。干净重灌两条命令：`uv run python scripts/reset_demo.py --yes`（清 **38** 张表 + **5** 序列 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇，**要后端在跑**）。两个脚本都自带 `sys.path` 修正，不用设 PYTHONPATH |
 | 14 | 改了后端代码，接口行为还是旧的（指纹没变、拒答逻辑没变） | dev 的 uvicorn **没开 `--reload`**，进程里跑的是启动那一刻的代码。改完 `app/` 要重启后端，再用 `.scratch/kb_probe_ask.py` 验一次；否则会以为改动没生效 |
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 | 16 | 前端列表页整页空白，后端日志里却是别的接口 422 | **所有列表接口的 `page_size` 上限都是 100**（`Query(ge=1, le=100)`），前端传 200 直接 422。更坑的是它会把 `onMounted` 里 `await loadXxx()` 打断，**主列表跟着不加载**。做法：`page_size` 一律 ≤100；`onMounted` 里多个请求用 `Promise.allSettled`，别让次要下拉拖死主内容 |

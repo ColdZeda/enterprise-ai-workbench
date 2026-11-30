@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | **4A** | 基础配置与审计 | `sys_config`、`sys_oper_log` | 设置（参数配置 / 模型与环境 / 操作日志） | `system:config`、`system:log` |
 | **4B** | 智能体搭建 | `agent_config`、`agent_exec_record` | 智能体搭建 3 子页（简易 / 高级 / 执行记录） | `agent:build`、`agent:record` |
-| **4C** | 库存与知识库补口 | `inv_stock_warn`、`kb_doc_version`、`kb_chat_history` | 库存预警（库存页新 tab）、消息中心整页、批量导入导出最小版 | `inv:warn`、`notice:center`、`md:import` |
+| **4C** | 库存与知识库补口 | `inv_stock_warn`、`kb_chat_history`（**`kb_doc_version` 决定不做**，见 D-020.1） | 库存预警页、知识库问答历史抽屉、消息中心整页、批量导入导出最小版 | `inv:warn`、`notice:center`、`md:import` |
 | **4D** | 加固与交付 | — | — | — |
 
 排序理由：4A 的 `sys_oper_log` 是后面三段"有没有真的跑到"的证据来源（谁在什么时候点了什么），
@@ -108,11 +108,37 @@
 
 ## 4C · 库存与知识库补口
 
-- [ ] `inv_stock_warn`：预警规则（物料 / 阈值 / 启用）+ 触发记录；页面挂在库存页
-- [ ] `kb_doc_version`：文档版本历史表（现在版本号在 `kb_document` 上，历史只在内存里）
-- [ ] `kb_chat_history`：问答历史（问题 / 答案 / 命中块 / 是否拒答），页面在知识库问答侧栏
+### 4C-1（2026-12-01 完成）
+
+- [x] `inv_stock_warn`：**预警台账，不是规则表**。规则只有一条：
+      `md_item.safety_stock × sys_config.stock.warn_ratio`（4A 那条「预留」配置在这里接通）。
+      扫描幂等、恢复自动收口、历史行不删；页面 `/inventory/warns`（菜单码 `inv:warn`）
+- [x] `kb_chat_history`：问答历史（问题 / 答案 / 命中块定位 / 是否拒答 / 耗时），
+      只给本人看；页面在知识库问答的「我的提问记录」抽屉
+- [x] ~~`kb_doc_version`~~ **决定不做**：版本历史已经是 `kb_document` 的 `title + version` 行
+      （`/documents/{id}/versions` 与 `/restore` 在用）。再建一张就是同一事实两份存储，
+      回滚还要同步两处 —— 见 `plan-changes.md` D-020.1
+
+### 4C-2（未完）
+
 - [ ] 消息中心整页（`sys_notice` 已有，缺的是"全部消息"页面）
 - [ ] 批量导入导出最小版：客户 + 物料两个模板（下载模板 / 上传 / 逐行校验 / 错误行回报）
+
+### 4C-1 证据（2026-12-01）
+
+| 项 | 实测 |
+|---|---|
+| 表数 | 36 → **38**；菜单码 29 → **30**（`inv:warn`）；测试 285 → **295** |
+| 迁移 | `0012_stock_warn_kb_history.py`；`_ALL_TABLES` 同步到 38 张 |
+| 台账行为 | 扫一次：`created=2 / open=2`（IT-002 90/100、IT-003 45/50）；再扫：`created=0 / updated=2`（幂等） |
+| 系数真生效 | 把 `stock.warn_ratio` 改成 **0.5** → 两个都不算低 → `closed=2`，两条 `closed_at` 有值、行不删 |
+| 同口径 | `/inv/low-stock`（现算）与台账 `status=open` 集合一致；系数改 2.0 后两边一起变大 |
+| 问答历史 | 问一句「撤销收货需要满足什么条件？」→ 抽屉里出现 1 条：已回答、依据 2 条、**16765 ms**（本地 CPU 检索+精排的真实耗时，不美化） |
+| 拒答也记 | 无文档时 `/ask` 拒答，历史里仍有一条 `rejected=true, reason=no_hits, hit_count=0` |
+| 权限 | `sales01` 无 `inv:warn` → 扫/看都 403；无 `kb:ask` → 历史 403（没问过就不该有入口） |
+| 审计 | 扫描写一条 `sys_oper_log`：`module=inv / action=scan_stock_warn`，`detail` 含「新增 2、更新 0、自动收口 0」 |
+| 截图 | `stock-warns.png`、`kb-history.png` |
+
 
 ## 4D · 加固与交付
 

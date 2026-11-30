@@ -10,8 +10,8 @@ from app.models.agent import AgentConfig, AgentExecLog, AgentExecRecord, AgentTa
 from app.models.ai import AiAction, AiDraft
 from app.models.crm import CrmCustomer, CrmDailyReport, CrmFollow
 from app.models.finance import Payable, Payment
-from app.models.inventory import InventoryMovement
-from app.models.kb import KbChunk, KbDocument
+from app.models.inventory import InventoryMovement, StockWarn
+from app.models.kb import KbChatHistory, KbChunk, KbDocument
 from app.models.notice import Notice
 from app.models.org import Department, Enterprise, Role, User
 from app.models.partner import (
@@ -49,6 +49,7 @@ __all__ = [
     "Enterprise",
     "InventoryMovement",
     "Item",
+    "KbChatHistory",
     "KbChunk",
     "KbDocument",
     "Notice",
@@ -67,6 +68,7 @@ __all__ = [
     "Role",
     "SalesOrder",
     "SalesOrderItem",
+    "StockWarn",
     "Supplier",
     "SysConfig",
     "User",

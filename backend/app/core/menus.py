@@ -25,6 +25,8 @@ class Menu:
     PURCHASE_APPROVE: Final = "purchase:approve"
     # 库存
     STOCK: Final = "inv:stock"
+    # 库存预警台账（自动开自动关，不需要人处理；与待办中心的风险项分工）
+    STOCK_WARN: Final = "inv:warn"
     # 财务
     PAYABLE: Final = "fin:payable"
     # 知识库
@@ -66,6 +68,7 @@ ALL_MENU_CODES: Final = (
     Menu.PURCHASE_REQUEST,
     Menu.PURCHASE_APPROVE,
     Menu.STOCK,
+    Menu.STOCK_WARN,
     Menu.PAYABLE,
     Menu.KB_DOC,
     Menu.KB_ASK,

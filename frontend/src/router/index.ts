@@ -171,6 +171,16 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
           icon: 'vi-ant-design:inbox-outlined',
           menu: 'inv:stock'
         }
+      },
+      {
+        path: 'warns',
+        component: () => import('@/views/Inventory/Warns.vue'),
+        name: 'InventoryWarns',
+        meta: {
+          title: '库存预警',
+          icon: 'vi-ant-design:alert-outlined',
+          menu: 'inv:warn'
+        }
       }
     ]
   },

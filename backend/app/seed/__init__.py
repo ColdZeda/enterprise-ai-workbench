@@ -820,7 +820,7 @@ async def _seed_system(session: AsyncSession) -> None:
             "config_value": "1.0",
             "value_type": VALUE_DECIMAL,
             "group_code": GROUP_STOCK,
-            "remark": "预留：4C 做预警规则时接入（库存低于安全库存 × 系数时告警）。",
+            "remark": "库存低于「安全库存 × 系数」时进预警台账（4C 已接通，改完下一次扫描生效）。",
         },
         {
             "config_key": "system.list_page_size",
