@@ -143,9 +143,7 @@ async def update_customer(
 
 async def release_to_public(session: AsyncSession, principal: Principal, ids: list[int]) -> int:
     """移入公海。非超管只能放自己的客户。"""
-    statement = update(CrmCustomer).where(
-        CrmCustomer.id.in_(ids), CrmCustomer.is_public.is_(False)
-    )
+    statement = update(CrmCustomer).where(CrmCustomer.id.in_(ids), CrmCustomer.is_public.is_(False))
     if not principal.sees_all:
         statement = statement.where(CrmCustomer.owner_user_id == principal.user_id)
     result = await session.execute(

@@ -192,9 +192,7 @@ async def get_daily(
 
 
 @router.put("/daily", response_model=ApiEnvelope, summary="保存日报（一天一条，覆盖）")
-async def save_daily(
-    principal: DailyAccess, session: SessionDep, payload: DailyIn
-) -> ApiEnvelope:
+async def save_daily(principal: DailyAccess, session: SessionDep, payload: DailyIn) -> ApiEnvelope:
     report = await service.save_daily(
         session,
         principal,

@@ -152,9 +152,7 @@ async def _recall_by_keyword(
     return [replace(hit, score=round(score, 4)) for score, hit in scored[:recall_k] if score > 0]
 
 
-async def _stale_vector_count(
-    session: AsyncSession, principal: Principal, fingerprint: str
-) -> int:
+async def _stale_vector_count(session: AsyncSession, principal: Principal, fingerprint: str) -> int:
     """数一下"别的 provider 算出来的向量"有多少块。
 
     用来区分两件完全不同的事：库里真的没这东西（`no_hits`），还是换了向量模型、旧向量用不了

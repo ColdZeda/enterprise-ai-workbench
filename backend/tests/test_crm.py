@@ -27,9 +27,7 @@ SALES_PHONES = ("13800000001", "13800000002")
 
 async def _principal(username: str, *, data_scope: int) -> Principal:
     async with session_scope() as session:
-        user = (
-            await session.execute(select(User).where(User.username == username))
-        ).scalar_one()
+        user = (await session.execute(select(User).where(User.username == username))).scalar_one()
         return Principal(
             user_id=user.id,
             username=user.username,
@@ -146,9 +144,7 @@ async def test_recycle_moves_only_idle_customers(seeded: None) -> None:
 
     async with session_scope() as session:
         rows = (
-            await session.execute(
-                select(CrmCustomer).where(CrmCustomer.phone.in_(SALES_PHONES))
-            )
+            await session.execute(select(CrmCustomer).where(CrmCustomer.phone.in_(SALES_PHONES)))
         ).scalars()
         by_phone = {row.phone: row for row in rows}
 
@@ -252,9 +248,7 @@ async def test_api_claim_flow(client: AsyncClient, seeded: None) -> None:
     await login(client, "sales01")
     headers = auth_headers(client)
 
-    listing = await client.get(
-        "/api/v1/crm/customers", params={"is_public": True}, headers=headers
-    )
+    listing = await client.get("/api/v1/crm/customers", params={"is_public": True}, headers=headers)
     assert listing.status_code == 200, listing.text
     items = listing.json()["data"]["items"]
     assert len(items) == 2

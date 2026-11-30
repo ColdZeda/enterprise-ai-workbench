@@ -22,7 +22,9 @@
    cd repo\backend;  uv run uvicorn app.main:app --port 8000
    cd repo\frontend; pnpm install; pnpm dev       # http://127.0.0.1:4000，/api 代理到 8000
    ```
-   提交前必过四道：`pnpm ts:check` · `pnpm build` · `uv run ruff check` · `uv run mypy app`
+   提交前必过**六道，且命令要与 CI 一字不差**（见 AGENTS §5 #15）：
+   `uv run ruff check .` · `uv run ruff format --check .` · `uv run mypy app` ·
+   `uv run pytest` · `pnpm ts:check` · `pnpm build`
 5. 推代码记得**两个远端都推**（`origin` + `gitee`），见 AGENTS §4
 
 ## 现在在哪

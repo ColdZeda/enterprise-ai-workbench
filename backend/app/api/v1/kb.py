@@ -94,9 +94,7 @@ async def upload_document(
 
 
 @router.get("/documents/{document_id}/versions", response_model=ApiEnvelope, summary="历史版本")
-async def list_versions(
-    document_id: int, principal: DocAccess, session: SessionDep
-) -> ApiEnvelope:
+async def list_versions(document_id: int, principal: DocAccess, session: SessionDep) -> ApiEnvelope:
     document = await session.get(KbDocument, document_id)
     if document is None:
         raise NotFoundError("文档不存在")
@@ -133,15 +131,11 @@ async def list_documents(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ApiEnvelope:
     base = _scope_filter(select(KbDocument).where(KbDocument.is_current.is_(True)), principal)
-    total = (
-        await session.execute(select(func.count()).select_from(base.subquery()))
-    ).scalar_one()
+    total = (await session.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
     rows = (
         (
             await session.execute(
-                base.order_by(KbDocument.id.desc())
-                .offset((page - 1) * page_size)
-                .limit(page_size)
+                base.order_by(KbDocument.id.desc()).offset((page - 1) * page_size).limit(page_size)
             )
         )
         .scalars()

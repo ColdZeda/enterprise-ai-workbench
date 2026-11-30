@@ -232,9 +232,7 @@ async def ingest_document(
     return refreshed, True
 
 
-async def restore_version(
-    session: AsyncSession, document_id: int
-) -> KbDocument | None:
+async def restore_version(session: AsyncSession, document_id: int) -> KbDocument | None:
     """把指定版本恢复为当前版本：同名的其他版本一律 `is_current=false`。
 
     切片不重建、向量不重算——每个版本有自己的切片，切回来就是它自己那套。

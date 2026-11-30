@@ -114,8 +114,7 @@ class CrmDailyReport(Base, TimestampMixin, EnterpriseScopedMixin):
     __table_args__ = (
         UniqueConstraint("enterprise_id", "user_id", "report_date", name="uq_crm_daily_user_date"),
         CheckConstraint(
-            "call_cnt >= 0 AND wechat_add_cnt >= 0 "
-            "AND intention_cust_cnt >= 0 AND visit_cnt >= 0",
+            "call_cnt >= 0 AND wechat_add_cnt >= 0 AND intention_cust_cnt >= 0 AND visit_cnt >= 0",
             name="counts_not_negative",
         ),
     )

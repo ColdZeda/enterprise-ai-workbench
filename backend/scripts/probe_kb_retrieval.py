@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """知识库探针：**灌库 → 召回 → 精排 → 看分数分布**，不写数据库。
 
 它回答三个问题，这三个问题定不下来，表结构和阈值都是瞎猜：
@@ -24,7 +23,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
 from app.core.config import get_settings
 from app.kb.chunking import chunk_markdown, document_title
 from app.kb.embedding import get_embedder
@@ -33,6 +31,7 @@ from app.kb.rerank import get_reranker
 REPO = Path(__file__).resolve().parents[2]
 SEED_DIR = REPO / "seed" / "kb"
 DOCS_DIR = REPO / "docs"
+
 
 # 每道题给出"答案落在哪个文件的哪一块"——用关键词定位，避免硬编码 ordinal
 @dataclass(frozen=True, slots=True)

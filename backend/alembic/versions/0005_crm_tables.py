@@ -55,7 +55,9 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("enterprise_id", sa.BigInteger(), server_default=sa.text("1"), nullable=False),
-        sa.CheckConstraint("grade IN ('A', 'B', 'C', 'D')", name=op.f("ck_crm_customer_grade_valid")),
+        sa.CheckConstraint(
+            "grade IN ('A', 'B', 'C', 'D')", name=op.f("ck_crm_customer_grade_valid")
+        ),
         sa.CheckConstraint(
             "is_public OR owner_user_id IS NOT NULL", name=op.f("ck_crm_customer_owner_required")
         ),
@@ -133,8 +135,7 @@ def upgrade() -> None:
         ),
         sa.Column("enterprise_id", sa.BigInteger(), server_default=sa.text("1"), nullable=False),
         sa.CheckConstraint(
-            "call_cnt >= 0 AND wechat_add_cnt >= 0 "
-            "AND intention_cust_cnt >= 0 AND visit_cnt >= 0",
+            "call_cnt >= 0 AND wechat_add_cnt >= 0 AND intention_cust_cnt >= 0 AND visit_cnt >= 0",
             name=op.f("ck_crm_daily_report_counts_not_negative"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_crm_daily_report")),
@@ -151,9 +152,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(
-        op.f("ix_crm_daily_report_enterprise_id"), table_name="crm_daily_report"
-    )
+    op.drop_index(op.f("ix_crm_daily_report_enterprise_id"), table_name="crm_daily_report")
     op.drop_table("crm_daily_report")
     op.drop_index(op.f("ix_crm_follow_enterprise_id"), table_name="crm_follow")
     op.drop_index("ix_crm_follow_customer", table_name="crm_follow")

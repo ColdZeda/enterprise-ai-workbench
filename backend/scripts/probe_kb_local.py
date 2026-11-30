@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """dev 本机实测：本地 provider（向量 + 精排）的真实延迟、显存/内存、**分数形态**。
 
 用法（在 `repo/backend` 下）：
@@ -18,7 +17,6 @@ import json
 import time
 
 import torch
-
 from app.core.config import get_settings
 from app.kb.embedding import get_embedder
 from app.kb.rerank import get_reranker
@@ -85,7 +83,7 @@ async def main() -> None:
     report["embed_8x_chunk"] = await timed(lambda: embedder.embed([CHUNK] * 8), rounds=3)
 
     started = time.perf_counter()
-    scores = await reranker.score(QUERY, [CHUNK])
+    await reranker.score(QUERY, [CHUNK])  # 预热，不计入耗时
     report["rerank_load_s"] = round(time.perf_counter() - started, 1)
     report["vram_both_models_mb"] = vram_mb()
 
