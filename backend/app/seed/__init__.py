@@ -143,6 +143,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
             Menu.PURCHASE_REQUEST,
             Menu.PURCHASE_APPROVE,
             Menu.STOCK,
+            Menu.KB_DOC,
+            Menu.KB_ASK,
         ],
         data_scope=DATA_SCOPE_DEPT,
     )
@@ -157,7 +159,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         session,
         code="warehouse",
         name="仓管",
-        menu_codes=[Menu.TODO, Menu.ITEM, Menu.STOCK],
+        menu_codes=[Menu.TODO, Menu.ITEM, Menu.STOCK, Menu.KB_ASK],
         data_scope=DATA_SCOPE_DEPT,
     )
 

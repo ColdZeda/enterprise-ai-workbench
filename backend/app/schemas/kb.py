@@ -1,0 +1,77 @@
+"""知识库接口的出入参。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from app.models.kb import CATEGORY_LABELS
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    category: str
+    source_name: str
+    content_type: str
+    file_size: int
+    vector_status: int
+    vector_error: str | None
+    chunk_count: int
+    perm_scope: str
+    perm_targets: list[int]
+    version: int
+    is_current: bool
+    created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def category_label(self) -> str:
+        return CATEGORY_LABELS.get(self.category, self.category)
+
+
+class ChunkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ordinal: int
+    section_path: str
+    text: str
+    embedding_model: str
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def embedded(self) -> bool:
+        return bool(self.embedding_model)
+
+
+class DocumentDetailOut(DocumentOut):
+    chunks: list[ChunkOut] = []
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=200)
+
+
+class HitOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_id: int
+    doc_id: int
+    doc_title: str
+    section_path: str
+    text: str
+    score: float
+
+
+class AnswerOut(BaseModel):
+    question: str
+    answer: str | None
+    rejected: bool
+    reason: str | None
+    degraded: list[str]
+    hits: list[HitOut]
+    threshold: float
