@@ -159,6 +159,8 @@ async def test_vector_recall_returns_best_chunk_with_citation(
     assert result.answer is not None
     assert "《采购管理办法》" in result.answer
     assert "第三章 审批权限" in result.answer
+    # 章节路径不能重复文档标题（"《X》X > 第三章" 这种读起来很蠢）
+    assert "采购管理办法 > 第三章" not in result.answer
     assert APPROVAL_TEXT in result.answer
 
 

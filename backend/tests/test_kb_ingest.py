@@ -63,6 +63,24 @@ class FakeEmbedder:
         return [[0.01 * (i + 1)] * self.dim for i, _ in enumerate(texts)]
 
 
+async def test_title_falls_back_to_h1_then_filename(monkeypatch: pytest.MonkeyPatch) -> None:
+    """没传标题时用文档自己的 H1，而不是文件名（`01-purchase-policy` 不像话）。"""
+    fake = FakeEmbedder()
+    monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: fake)
+
+    async with session_scope() as session:
+        document = await create_document(
+            session,
+            PRINCIPAL,
+            title="",
+            category="policy",
+            source_name="01-purchase-policy.md",
+            data=SAMPLE.encode(),
+        )
+        await session.commit()
+        assert document.title == "采购管理办法"
+
+
 async def test_create_document_leaves_chunks_without_vectors() -> None:
     async with session_scope() as session:
         document = await create_document(
