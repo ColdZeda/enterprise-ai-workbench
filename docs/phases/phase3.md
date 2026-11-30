@@ -49,9 +49,25 @@
 - [x] 接口 7 个（上传/列表/详情/重灌/问答/版本列表/回滚）+ 前端两页
 - [x] 真机验证：浏览器点过列表、切片抽屉、问答、历史版本回滚；截图在 `docs/evidence/phase3/kb-*.png`
 
-### 3A-2 · CRM（未开始）
+### 3A-2 · CRM（完成，2026-11-30）
 
-客户/公海/跟进/日报。出口：公海回收定时任务跑通，客户可认领/释放。
+出口：公海回收定时任务跑通，客户可认领/释放——**两条全部达成**，证据见文末第五段。
+
+- [x] 建表 `crm_customer` / `crm_follow` / `crm_daily_report`，迁移 0005 升降往返各跑一遍
+- [x] 公海语义：`is_public` + `owner_user_id`，CHECK 约束保证「公海无归属、私海必有归属」
+- [x] 认领**先到先得**：`UPDATE ... WHERE is_public RETURNING id`，并发时后手拿到 0 而不是报错
+- [x] 释放：非超管只能放自己的客户（放别人的返回 0，不是越权成功）
+- [x] 回收定时任务：闲置天数可配（默认 30 天），`pg_try_advisory_lock` 保证多进程只跑一次
+- [x] 跟进：写 `crm_follow` 并回写客户的 `last_follow_time` / `contact_time` / `next_follow_time`
+- [x] 日报：一天一条，重复保存覆盖，只能写自己的
+- [x] 接口 11 个（客户列表/新建/改/详情/释放/认领/跟进/跟进列表/日报读/日报写/手工回收 + 统计）
+- [x] 前端三页：客户列表（详情抽屉 + 跟进）、客户公海（认领 + 手工回收）、销售日报
+- [x] 权限：新增 `crm:customer` / `crm:public` / `crm:follow` / `crm:daily` 四个菜单码，销售角色终于有活了
+- [x] 真机验证：认领 / 回收 / 跟进 / 日报落库，截图在 `docs/evidence/phase3/crm-*.png`
+
+> 与参照项目的两处**故意不同**：不做 `intention_score` / `ai_analysis` / `ai_suggest` /
+> `ai_auto_content` 四个 AI 字段（模型输出不许直写业务表）；不做物理删除（客户删了跟进就断链）。
+> 理由见 `plan-changes.md` D-013。
 
 ### 3B · 销售订单 + 出库 + 经营日报 + 应付付款页（未开始）
 
@@ -67,7 +83,7 @@
 - [ ] 并发保护可见：两人同时改同一张单，后手拿到 409 且页面有明确提示
 - [ ] 越权可见：无 `purchase:approve` 的账号进不了审批页，也看不到审批按钮
 - [x] `plan.md` §7 3A-1 的验收出口（能问答且能拒答、引用可展开）——证据见文末第四段
-- [ ] `plan.md` §7 3A-2 的验收出口
+- [x] `plan.md` §7 3A-2 的验收出口（公海回收定时任务跑通、客户可认领/释放）——证据见文末第五段
 - [ ] 3B / 3C 各自的验收出口
 
 ## 证据
@@ -150,4 +166,31 @@
 
 施工中在浏览器里点出来的五个显示问题（都已修）：标题取了文件名、切片正文露出 `**`、
 章节路径重复文档标题、低于阈值的候选混进「依据」、抽屉里的正文没剥 markdown。
+
+### 2026-11-30 · CRM（3A-2，整段完成）
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 测试 | `uv run pytest` | **196 passed**（CRM 新增 **16** 条），约 149 秒 |
+| lint / 类型 | `ruff check` · `mypy app` | 全过，mypy **84 files** strict 无 issue |
+| 前端 | `pnpm ts:check` · `pnpm build` · `eslint src/views/Crm` | 全过 |
+| 迁移 | `alembic upgrade head` → `downgrade 0004` → `upgrade head` | 三次都成功，`crm%` 表 3 → 0 → 3 |
+| 建表 | `pg_tables like 'crm%'` | `crm_customer` / `crm_follow` / `crm_daily_report`，19 张表变 **22** 张 |
+| 种子 | `python -m app.seed` | 4 个客户：2 私海（sales01）+ 2 公海；其中一个 40 天没跟进 |
+| 认领 | 公海页点「认领」陈国强 | 公海从 2 条降到 1 条，客户变成自己名下（截图 `crm-claim.png`） |
+| 先到先得 | 用例 `test_claim_is_first_come_first_served` | A 认领 `(1, 0)`；B 再认领同一客户 `(0, 1)`，不报错 |
+| 回收 | 公海页点「跑一次回收」 | 李娜（40 天没跟进）回到公海，张伟（2 天前跟过）不动 → 公海 2 条（截图 `crm-recycle.png`） |
+| 锁 | 用例 `test_recycle_skips_when_lock_is_held` | 另一个会话持有 advisory lock 时返回 `-1`（跳过），不重复回收 |
+| 跟进 | 客户详情里记录一次电话跟进 | `crm_follow` 落库，客户「最近跟进」由 11/28 变 11/30 22:54（服务器写） |
+| 日报 | 日报页填 12 个电话 + 心得 → 保存 | 状态从「还没写」变「已填写」，再进入值仍在（截图 `crm-daily-saved.png`） |
+| 越权 | 用例 `test_api_rejects_user_without_crm_menu` | `buyer01`（无 crm 码）调 `/crm/customers` → **403** |
+
+施工中处理的两个实现级问题：
+
+1. **`apply_scope` 默认找 `owner_id`，CRM 表列名是 `owner_user_id`**：第一次跑测试直接
+   `ValueError: CrmCustomer 没有字段 owner_id`。数据权限收口会**显式报错而不是静默放行**，
+   这一点是对的，但调用方必须传 `owner_field`——`services/crm.py` 里三处都已传。
+2. **给销售角色加菜单码会把已有用例打翻**：我顺手把 `kb:ask` 也给了销售，结果
+   `test_user_without_menu_is_forbidden` 从 403 变 200。销售不需要知识库问答，
+   已回退成只给 4 个 `crm:*` 码——**改种子数据前先看一眼哪些用例依赖它**。
 

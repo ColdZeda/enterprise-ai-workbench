@@ -662,4 +662,66 @@ D-011.4 的 **0.5 只对本地 `bge-reranker` 有效**，不能挪给百炼精�
 
 ---
 
+## D-013 CRM 落地：三张表、公海一个布尔、回收靠 advisory lock（2026-11-30）
+
+**触发**：3A-2 施工。plan §3.1 已把 `crm_customer` / `crm_follow` / `crm_daily_report`
+定为「对等实现」（18 / 9 / 13 列），字段清单在这里定稿。
+
+### D-013.1 砍掉参照项目的四个 AI 字段（红线相关）
+
+参照项目在 CRM 表里直接存模型输出：`crm_customer.intention_score` / `ai_analysis`、
+`crm_follow.ai_suggest`、`crm_daily_report.ai_auto_content`。
+**这四个字段一个都不做**——按 §1.8「AI 产出只能落 `ai_draft`」，把打分和话术写进业务表
+就是 AI 直写业务表。列数因此从 18 / 9 / 13 变成 14 / 7 / 10（不含通用列）。
+真要做"AI 意向评分"，走草稿 + 人工确认，另立一条。
+
+### D-013.2 也一样不做物理删除
+
+参照有 `DELETE /crm/customer/:id`。客户下面挂着跟进记录，删了就断链，而"不想要了"这个需求
+用公海就能满足。**没有删除接口、没有 `deleted_at`**，只有 `is_public`。
+
+### D-013.3 公海 = 一个布尔 + 一条 CHECK，不建池子表
+
+**之前**：参照用 `is_public tinyint` + `owner_user_id=0` 表示公海（0 是个假用户）。
+**现在**：`is_public boolean` + `owner_user_id` 可空，并加约束
+`CHECK (is_public OR owner_user_id IS NOT NULL)`——公海不能有归属，私海必须有归属。
+不建 `crm_public_pool` 表：客户可能在两边搬来搬去，一张表放一个状态字段比两张表同步简单。
+
+### D-013.4 认领是"先到先得"，不是"查到再改"
+
+**之前**：参照 `claim()` 先 `find` 再 `update`，两个销售同时点会都成功。
+**现在**：单条 `UPDATE ... WHERE id IN (...) AND is_public RETURNING id`，
+影响行数就是结果；没抢到不报错，返回 `{claimed, skipped}`。前端提示
+"认领 N 个，M 个已被别人抢走"。
+
+### D-013.5 回收任务不引 APScheduler
+
+只要"隔一阵跑一次"，`asyncio.Task` + 睡到下一轮就够，少一个依赖。
+真正的并发保护在 SQL 侧：`pg_try_advisory_lock(8301)`，拿不到锁直接返回 `-1`（跳过），
+plan §7 悲观档里点的"定时任务重复执行"由它兜住。
+**顺手留了手工触发口** `POST /crm/public/recycle`：验收要能当场看到效果，不能等一小时。
+
+### D-013.6 闲置起点取"最后一次动过的痕迹"
+
+`COALESCE(last_follow_time, contact_time, created_at) < now() - N 天` → 进公海。
+先用跟进时间，没有跟进就用建档时写的联系时间，再没有就看建档时间。
+天数走配置 `EAW_CRM_PUBLIC_RECYCLE_DAYS`（默认 30），扫描间隔 `EAW_CRM_RECYCLE_INTERVAL_MINUTES`
+（默认 60；设 0 关闭后台循环，测试与 CI 用）。
+
+### D-013.7 菜单码与角色
+
+新增四个码：`crm:customer` / `crm:public` / `crm:follow` / `crm:daily`，共 16 个。
+销售角色从"只有 `workbench:todo`"变成这 5 个——**销售终于有活干了**，
+也保住了 `test_user_without_menu_is_forbidden` 这个用例（它拿销售当"没有 kb:ask 的人"）。
+采购角色不给 CRM 码：采购不该看客户。
+
+### D-013.8 种子数据加四个客户
+
+2 个在 sales01 名下（一个刚跟过、一个 40 天没动静），2 个在公海。
+那个 40 天的就是**回收任务的演示对象**——跑一次回收它就该进公海，不用手改数据。
+
+**表数影响**：19 张 → **22 张**。迁移 `0005`。
+
+---
+
 

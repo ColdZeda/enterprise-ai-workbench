@@ -27,16 +27,16 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库完成（验收证据已落档）。**
+**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库完成 · 3A-2 CRM 完成。**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；**3A-1 十项全勾、已封口**（证据在第四段）；
-  3A-2 / 3B / 3C 未开始
+- `docs/phases/phase3.md`：**进行中**，3-前置 四段全勾；**3A-1 十项全勾**（第四段证据）、
+  **3A-2 十一项全勾**（第五段证据）；3B / 3C 未开始
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **180 测试**）
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **196 测试**）
 + frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
@@ -52,7 +52,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **19 张表、180 个测试全绿**，ruff / mypy strict（78 文件）干净；前端 `ts:check` 与 `build` 通过
+- **22 张表、196 个测试全绿**，ruff / mypy strict（84 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -85,7 +85,9 @@
 8. ~~provider 收口~~ ✅（2026-11-30）`off` / 精排失败改 fail-closed（`rerank_unavailable` / `no_reranker`）；
    `kb_chunk.embedding_model` 存成 `local:bge-m3` 指纹，不匹配报 `provider_mismatch` 而不是"没有相关内容"；
    补 9 格矩阵 + 3 条降级用例，测试 168 → **180**
-9. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
+9. ~~3A-2 CRM~~ ✅（2026-11-30）22 张表；公海认领先到先得、回收任务带 advisory lock、销售角色有 4 个 `crm:*` 码
+10. 之后：**3B 销售订单 + 出库 + 经营日报 + 应付付款页**（出口：下单 → 出库 → 库存减 → 可付款）
+    → 3C → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌演示数据：
 > `$env:PYTHONPATH='.'` 后跑 `.scratch/kb_reseed.py`（知识库 6 篇），其余用 `uv run python -m app.seed`。
@@ -158,6 +160,23 @@
 | 真机证据 | `docs/evidence/phase3/kb-{documents,ask,versions}.png` | 浏览器点过：6 篇语料入库、切片抽屉、问答带引用、历史版本回滚；截图暴露的 5 个显示问题已修 |
 | 版本恢复 | `app/services/kb.py` / `POST /kb/documents/{id}/restore` | 同名重传按内容哈希判重（没变不造版本）；旧版只读可回滚；**检索只认 `is_current`** |
 
+## 已完成（期三 · 3A-2 CRM）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 建表 | `backend/alembic/versions/0005_crm_tables.py` | `crm_customer` / `crm_follow` / `crm_daily_report`；up / down / 再 up 三遍都过；**19 → 22 张表** |
+| 表约束 | `app/models/crm.py` | `CHECK (is_public OR owner_user_id IS NOT NULL)`：公海无归属、私海必有归属；日报 `UNIQUE(企业, 用户, 日期)` |
+| 砍掉的字段 | 同上（注释里写明） | **不做** `intention_score` / `ai_analysis` / `ai_suggest` / `ai_auto_content`——模型输出不许直写业务表（D-013.1） |
+| 公海 | `app/services/crm.py` | 认领 = 单条 `UPDATE ... WHERE is_public RETURNING id`，先到先得，没抢到返回 `skipped`；释放只能放自己的 |
+| 回收任务 | `app/jobs/crm_recycle.py` | `asyncio` 循环 + `pg_try_advisory_lock(8301)`；闲置天数与间隔都可配；**另有手工触发口**方便验收 |
+| 跟进 | 同上 | 写 `crm_follow` 并回写 `last_follow_time` / `contact_time` / `next_follow_time`，公海客户拒绝跟进 |
+| 日报 | 同上 | 一天一条覆盖写，只能写自己的 |
+| 接口 | `backend/app/api/v1/crm.py` | 12 个（客户列表/新建/改/详情/释放/认领/跟进/跟进列表/日报读/日报写/手工回收/统计） |
+| 权限 | `app/core/menus.py` + 种子 | 新增 `crm:customer` / `crm:public` / `crm:follow` / `crm:daily`；销售角色 = 待办 + 这 4 个 |
+| 前端 | `frontend/src/views/Crm/` | 客户列表（详情抽屉 + 跟进 + 释放）、客户公海（认领 + 手工回收）、销售日报 |
+| 测试 | `tests/test_crm.py` | **16 个用例**：先到先得、只能放自己的、回收只动闲置的、锁互斥、跟进回写、日报覆盖、403 |
+| 真机证据 | `docs/evidence/phase3/crm-*.png` | 认领、回收（李娜 40 天没跟进被收回）、跟进落库、日报从「还没写」到「已填写」 |
+
 ## 卡点
 
 无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
@@ -186,8 +205,8 @@
 | DB 容器 | `eaw-db`（`pgvector/pgvector:pg16`），5432，卷 `eaw-pgdata`；Docker Desktop 需手动启动 |
 | API 端口 | 8000 |
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
-| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
+| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**168 条**，约 135 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**196 条**，约 149 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
-| 已知坑 | `AGENTS.md` §5（环境 12 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
+| 已知坑 | `AGENTS.md` §5（环境 **14** 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
