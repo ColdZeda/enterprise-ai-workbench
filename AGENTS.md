@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（133 passed，约 120 秒；`-m "not db"` 不连库。知识库相关 31 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（168 passed，约 140 秒；`-m "not db"` 不连库。知识库 66 个用例既不连库也不要真模型） |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
@@ -97,6 +97,7 @@
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
 | 11 | 后端数据变了，前端页面还是空的 / 旧的 | 模板 Layout 用 `<keep-alive>` 缓存路由组件，切回来**不会重跑 `onMounted`**；验证数据先 `location.reload()`，或导航到带不同 query 的 URL 强制整页加载 |
 | 12 | 枚举文案显示成原始码（`partially_paid` / `in`） | 状态机枚举**以模型/迁移里的 CHECK 约束为准**，`partial` vs `partially_paid` 这种错一天犯过两次 |
+| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。跑完测试要重灌：`uv run python -m app.seed`（演示数据）+ `uv run python .scratch/kb_reseed.py`（知识库 6 篇）。"数据凭空消失"先想是不是刚跑过测试 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

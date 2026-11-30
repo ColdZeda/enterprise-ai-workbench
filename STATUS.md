@@ -5,15 +5,18 @@
 ## 接手清单（上下文压缩后从这里开始）
 
 1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase3.md`
-2. **期二封口，期三的「3-前置」全部完成，3A-1 已开工**（provider 层 / 切片器 / 检索探针已过，
-   表还没建）。方案与实测写在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
-   **先读那一节再动手**——里面有拒答阈值 0.5 的依据和"为什么 prod 不跑精排"的实测数据
+2. **期二封口，期三「3-前置」完成，3A-1 知识库已验收**（代码在 `app/kb/` + `app/api/v1/kb.py`
+   + `frontend/src/views/Kb/`，验收证据在 `docs/phases/phase3.md` 第四段）。接下来是 **3A-2 CRM**。
+   RAG 的取舍、实测数据和对外口径都在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
+   **改检索前先读那一节**——拒答阈值 0.5 的依据和"为什么 prod 不跑精排"都在里面
 3. 动手前先跑一遍确认环境没坏：
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
    uv run pytest                                  # 全量 168 passed，约 140 秒
    ```
+   ⚠️ 跑完测试要重灌数据（测试与 dev 同库，夹具会 TRUNCATE）：
+   `uv run python -m app.seed` + `uv run python .scratch/kb_reseed.py`
 4. 起两个服务（开发时要两个终端）：
    ```powershell
    cd repo\backend;  uv run uvicorn app.main:app --port 8000
@@ -24,7 +27,7 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 完成（待验收）。**
+**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库完成（验收证据已落档）。**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
@@ -131,7 +134,7 @@
 
 截图在 `docs/evidence/phase3/`（`approve-flow.png` / `receipts.png` / `stock-flow.png` / `payables.png` / `payment-dialog.png`）。
 
-## 已完成（期三 · 3A-1，进行中）
+## 已完成（期三 · 3A-1 知识库）
 
 | 组件 | 位置 | 要点 |
 |---|---|---|
