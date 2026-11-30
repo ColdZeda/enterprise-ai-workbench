@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -238,6 +239,16 @@ async def test_sales_cannot_see_other_peoples_orders(seeded: None) -> None:
 
 
 # ---- 经营日报 ----
+
+
+def test_day_bounds_follow_business_timezone() -> None:
+    """业务日窗口按 Asia/Shanghai 算：12-01 的窗口从 UTC 11-30 16:00 开始。
+
+    凌晨 0–8 点（UTC 还是前一天）跑测试时，用 UTC 零点会把当天的单算到前一天去。
+    """
+    start, end = service._day_bounds(date(2026, 12, 1))
+    assert start.isoformat() == "2026-11-30T16:00:00+00:00"
+    assert end.isoformat() == "2026-12-01T16:00:00+00:00"
 
 
 async def test_business_report_counts_today(seeded: None) -> None:

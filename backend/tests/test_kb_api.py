@@ -6,6 +6,11 @@ from collections.abc import AsyncIterator
 
 import pytest
 from app.core.db import session_scope
+from app.core.ids import join_list
+from app.core.menus import Menu
+from app.core.security import hash_password
+from app.models.org import Role, User
+from app.seed import DEMO_PASSWORD
 from httpx import AsyncClient
 from sqlalchemy import text
 from tests.conftest import csrf_token, login
@@ -133,8 +138,31 @@ async def test_upload_rejects_unsupported_type(
 
 
 async def test_user_without_menu_is_forbidden(client: AsyncClient, seeded: None) -> None:
-    # 销售只有 workbench:todo，没有 kb:ask / kb:doc
-    await login(client, "sales01")
+    """自己造一个只有 `workbench:todo` 的账号来验 403。
+
+    不拿种子账号当反例：种子菜单一改，这条断言就变成假绿或假红——加 CRM 时踩过
+    （给销售多加了 `kb:ask`，这条从 403 变 200）。
+    """
+    async with session_scope() as session:
+        role = Role(
+            code="no-kb",
+            name="无知识库权限",
+            menu_codes=join_list([Menu.TODO]),
+            data_scope=1,
+        )
+        session.add(role)
+        await session.flush()
+        session.add(
+            User(
+                username="nokb01",
+                real_name="无知识库权限",
+                dept_id=1,
+                password_hash=hash_password(DEMO_PASSWORD),
+                role_ids=join_list([role.id]),
+            )
+        )
+
+    await login(client, "nokb01")
     ask = await client.post(
         "/api/v1/kb/ask",
         json={"question": "谁能审批"},

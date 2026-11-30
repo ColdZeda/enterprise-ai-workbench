@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（207 passed，约 191 秒；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（208 passed，约 176 秒；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
@@ -97,7 +97,7 @@
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
 | 11 | 后端数据变了，前端页面还是空的 / 旧的 | 模板 Layout 用 `<keep-alive>` 缓存路由组件，切回来**不会重跑 `onMounted`**；验证数据先 `location.reload()`，或导航到带不同 query 的 URL 强制整页加载 |
 | 12 | 枚举文案显示成原始码（`partially_paid` / `in`） | 状态机枚举**以模型/迁移里的 CHECK 约束为准**，`partial` vs `partially_paid` 这种错一天犯过两次 |
-| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。⚠️ **`app.seed` 不是重置脚本**：残留的单据/库存不会被它修掉（`_seed_sales_order` 见"已有订单"还会跳过）。要干净重灌：先 `TRUNCATE` `tests/conftest.py` 里那 23 张表 + 4 个序列，再 `uv run python -m app.seed` + `$env:PYTHONPATH='.'; uv run python .scratch/kb_reseed.py`。"数据凭空消失/多出来"先想是不是刚跑过测试 |
+| 13 | 跑完 `pytest`，页面数据全没了、知识库 0 篇 | **测试与 dev 共用一个库**，夹具会 TRUNCATE 业务表。⚠️ **`app.seed` 不是重置脚本**：残留单据/库存它修不掉（`_seed_sales_order` 见"已有订单"还会跳过）。干净重灌两条命令：`uv run python scripts/reset_demo.py --yes`（清 23 张表 + 4 序列 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇，**要后端在跑**）。两个脚本都自带 `sys.path` 修正，不用设 PYTHONPATH |
 | 14 | 改了后端代码，接口行为还是旧的（指纹没变、拒答逻辑没变） | dev 的 uvicorn **没开 `--reload`**，进程里跑的是启动那一刻的代码。改完 `app/` 要重启后端，再用 `.scratch/kb_probe_ask.py` 验一次；否则会以为改动没生效 |
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 
@@ -111,7 +111,7 @@
 | 1 | **凭语感猜枚举 / 常量名** | 流水类型写成 `receipt_in`（实际 `in`）；应付状态写成 `partial`（实际 `partially_paid`）。**同一天两次**，都表现为页面上直接显示原始状态码 | 写任何状态/类型映射前，先打开模型或迁移文件看 `CHECK (...)`，**照抄**；前端映射表的键必须能在后端搜到原字符串 |
 | 2 | **凭印象写接口路径与前缀** | 写成 `/inventory/low-stock`、`/finance/payables`，实际是 `/inv`、`/fin`；结果页面全是空卡片、404 被 `catch` 吞掉 | 写 `src/api/*` 之前先 `grep '@router.'` 或读 `app/api/v1/router.py` 的 `include_router` 前缀，不靠记忆 |
 | 3 | **没核实就报数字** | 文档里写"70 passed"实际 79；说"CI 五次绿"其实没查过 | 报数字前跑一遍或在最近一次输出里确认；一时没跑就说"未核实"，不要给一个像真的的数 |
-| 4 | **用 shell 改源码** | `Get-Content -Raw \| Set-Content -Encoding utf8` 把两个 `.py` 的中文压成 GBK，字节丢失、文件报废 | 源码只用编辑工具；shell 只做只读检查、建目录、移动文件 |
+| 4 | **用 shell 改源码 / 文档** | ① `Get-Content -Raw \| Set-Content -Encoding utf8` 把两个 `.py` 的中文压成 GBK，文件报废；② 2026-12-01 **同一个错又犯一次**：想批量把"207 passed"改成"208"，对 `AGENTS.md` / `STATUS.md` 用了同样的管道，两个文件立刻变乱码，只能 `git checkout` 回滚重做 | **任何含中文的文件只用编辑工具改**（`write` / `edit`）。批量替换的诱惑再大也不碰 shell；真要大改就接受多几次编辑调用。回滚命令：`git checkout -- <file>` |
 | 5 | **编译过就当"能用"** | `ts:check` + `build` 都绿，但页面仍 404 / 空白 / 显示旧数据（keep-alive） | 新增页面**必须在真实浏览器点一遍**，并对着后端访问日志确认请求真的发出去了 |
 | 6 | **任务勾得太早** | 阶段清单里先打勾，证据后补，补的时候才发现没跑 | 勾一个任务之前先有"命令输出或截图"；没有就先写"待验证" |
 | 7 | **把长会话里的记忆当事实** | 改过的端口/路径/配置按旧印象写，返工 | 关键事实以文件为准：**先读再改**，尤其是"这个我改过"的东西 |

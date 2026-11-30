@@ -14,10 +14,12 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import BadRequestError, ConflictError, NotFoundError
 from app.core.logging import get_logger
 from app.core.principal import Principal
@@ -305,9 +307,16 @@ async def ship_order(
 
 
 def _day_bounds(day: date | None) -> tuple[datetime, datetime]:
+    """业务日窗口：按配置时区的 00:00 到次日 00:00，再换成 UTC 去比。
+
+    **不能直接拿 UTC 零点**：上海 12-01 00:13 的单，UTC 还是 11-30 16:13，
+    用 UTC 零点会把凌晨 0–8 点的单算进前一天（凌晨跑测试时踩到）。
+    """
+    settings = get_settings()
+    tz = ZoneInfo(settings.business_timezone)
     target = day or business_date()
-    start = datetime.combine(target, time.min, tzinfo=UTC)
-    return start, start + timedelta(days=1)
+    start = datetime.combine(target, time.min, tzinfo=tz)
+    return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
 
 
 async def business_report(

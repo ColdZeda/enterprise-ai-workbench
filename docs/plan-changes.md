@@ -773,4 +773,32 @@ plan §4.2 把"下单预占 → 出库实扣"标成 P1。P0 就走 `draft → co
 
 ---
 
+## D-015 演示数据重置脚本，`kb_reseed` 从 `.scratch/` 提到 `scripts/`（2026-11-30）
+
+**触发**：3B 施工时发现两个"记了档但没修"的窟窿。
+
+### D-015.1 `app.seed` 只补缺，不重置
+
+**之前**：跑完 `pytest`，残留的销售单和扣过的库存不会被种子修掉；
+`_seed_sales_order` 见"已有订单"还会直接跳过。想恢复演示状态得手工抄一段
+TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史里，仓库里没有。
+**现在**：`backend/scripts/reset_demo.py`，一条命令做三件事：
+`TRUNCATE`（表清单**从 `Base.metadata` 读**，加表自动跟上）→ 序列归 1 → 灌种子。
+`EAW_APP_ENV=prod` 时拒跑，无 `--yes` 只提示不动手。
+
+### D-015.2 知识库重灌脚本在 `.scratch/` 里，被 gitignore
+
+**之前**：`kb_reseed.py` 放在 `backend/.scratch/`（该目录被忽略），
+**新 clone 无法重建知识库**——问答页会全拒答，而 README 里只有 `app.seed`。
+**现在**：提到 `backend/scripts/kb_reseed.py`，进 Git；加 `--base` 参数（换个端口也能跑）；
+两个脚本都自带 `sys.path` 修正，不再需要 `$env:PYTHONPATH`。
+
+### D-015.3 那个"靠种子当反例"的用例改成自建账号
+
+**之前**：`test_user_without_menu_is_forbidden` 拿 `sales01` 当"没有 kb:ask 的人"，
+本质依赖"销售恰好没有这个码"——加 CRM 时给它补了 `kb:ask`，这条就从 403 变 200。
+**现在**：用例自己插一个只有 `workbench:todo` 的 `nokb01` 账号，种子怎么改都不影响它。
+
+---
+
 

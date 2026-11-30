@@ -13,10 +13,11 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 168 passed，约 140 秒
+   uv run pytest                                  # 全量 208 passed，约 176 秒
    ```
-   ⚠️ 跑完测试要重灌数据（测试与 dev 同库，夹具会 TRUNCATE）：
-   `uv run python -m app.seed` + `uv run python .scratch/kb_reseed.py`
+   ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
+   `uv run python scripts/reset_demo.py --yes`（清 23 张表 + 4 序列 + 灌种子）
+   + `uv run python scripts/kb_reseed.py`（知识库 6 篇，**要后端在跑**）
 4. 起两个服务（开发时要两个终端）：
    ```powershell
    cd repo\backend;  uv run uvicorn app.main:app --port 8000
@@ -231,6 +232,6 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**207 条**，约 191 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**208 条**，约 176 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 **14** 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |

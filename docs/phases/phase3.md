@@ -210,7 +210,7 @@
 
 | 项 | 命令 / 操作 | 结果 |
 |---|---|---|
-| 测试 | `uv run pytest` | **207 passed**（销售新增 **11** 条），约 191 秒 |
+| 测试 | `uv run pytest` | **208 passed**（销售新增 **11** 条 + 时区回归 1 条），约 176 秒 |
 | lint / 类型 | `ruff check .` · `ruff format --check .` · `mypy app` | 全过，mypy **88 files** strict 无 issue |
 | 前端 | `pnpm ts:check` · `pnpm build` · `eslint src/views/Sales` | 全过 |
 | 迁移 | `alembic upgrade head`（0005 → 0006） | 成功；`so%` 表 2 张 + 序列 `seq_so_order_no` |
@@ -231,5 +231,10 @@
    这类"两处要同时改"的地方，mypy 是唯一能兜住的。
 2. **`app.seed` 不是重置脚本**：跑完 pytest 后残留的订单/库存不会被种子修掉，反而因为
    `_seed_sales_order` 见"已有订单"就跳过，留下测试数据。重灌前必须显式 TRUNCATE
-   （23 张表 + 4 个序列），这一点已记进 `AGENTS.md` §5 #13。
+   （23 张表 + 4 个序列），这一点已记进 `AGENTS.md` §5 #13。**后续补了脚本**，见 D-015。
+3. **经营日报的"当天"算错了时区**（2026-12-01 凌晨跑测试时暴露）：我把业务日的 00:00 当成
+   **UTC** 零点，而 plan §3.3 要求按 `Asia/Shanghai`。结果凌晨 0–8 点下的单（UTC 还在前一天）
+   被算进前一天，`orders` 统计成 0。修法：用配置时区构造当天 00:00 再 `astimezone(UTC)`，
+   并补一条纯函数回归用例 `test_day_bounds_follow_business_timezone`（断言 12-01 的窗口
+   是 `11-30T16:00Z → 12-01T16:00Z`）。**这类 bug 只在特定时段出现，必须用固定入参测，不能靠跑一遍。**
 
