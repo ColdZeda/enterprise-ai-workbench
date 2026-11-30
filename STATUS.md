@@ -1,22 +1,22 @@
 # STATUS
 
-> 更新于 2026-11-30。滚动覆盖，不追加历史。目标：10 秒读完。
+> 更新于 2026-12-01。滚动覆盖，不追加历史。目标：10 秒读完。
 
 ## 接手清单（上下文压缩后从这里开始）
 
 1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase3.md`
-2. **期二封口，期三「3-前置」完成，3A-1 知识库已验收**（代码在 `app/kb/` + `app/api/v1/kb.py`
-   + `frontend/src/views/Kb/`，验收证据在 `docs/phases/phase3.md` 第四段）。接下来是 **3A-2 CRM**。
-   RAG 的取舍、实测数据和对外口径都在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
+2. **期一、期二封口，期三全部完成**（3-前置 / 3A-1 / 3A-2 / 3B / **3C**，证据分七段在 `phase3.md`）。
+   下一站是**期四**（部署已降为可选：本地三容器 + 2C2G 只验 `remote` 档，见 D-012）。
+   RAG 的取舍、实测数据和对外口径在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
    **改检索前先读那一节**——拒答阈值 0.5 的依据和"为什么 prod 不跑精排"都在里面
 3. 动手前先跑一遍确认环境没坏：
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 208 passed，约 176 秒
+   uv run pytest                                  # 全量 257 passed，约 261 秒
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
-   `uv run python scripts/reset_demo.py --yes`（清 23 张表 + 4 序列 + 灌种子）
+   `uv run python scripts/reset_demo.py --yes`（清 32 张表 + 5 个序列 + 灌种子）
    + `uv run python scripts/kb_reseed.py`（知识库 6 篇，**要后端在跑**）
 4. 起两个服务（开发时要两个终端）：
    ```powershell
@@ -30,12 +30,13 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三「3-前置」完成 · 3A-1 知识库 · 3A-2 CRM · 3B 销售订单与出库 —— 均已完成。**
+**期一 封口 · 期二 封口 · 期三全部完成（3-前置 / 3A-1 / 3A-2 / 3B / 3C）。**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
-- `docs/phases/phase3.md`：**进行中**，3-前置四段 + **3A-1（第四段）、3A-2（第五段）、3B（第六段）** 全勾；
-  **只剩 3C**（生产工单 / 合伙人 / 风险扫描 / 智能体任务 / 站内消息）
+- `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据七段；
+  门槛 5/6 已勾，**剩 1 项未手工验**：并发 409 的界面提示（有测试 `test_ship_twice_is_rejected` 兜着，
+  但没在浏览器里点过两张单抢同一份数据）
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
@@ -59,7 +60,7 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **24 张表、208 个测试全绿**，ruff / mypy strict（88 文件）干净；前端 `ts:check` 与 `build` 通过
+- **24 → 32 张业务表、257 个测试全绿**，ruff / mypy strict（109 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -72,31 +73,25 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 未做（登记在 `docs/candidates.md`，不是承诺）：
 
 - 组织管理页面（部门/角色/员工），后端接口早已就绪
-- 3A–3C 全部内容（知识库 / CRM / 销售订单 / 工单 / 合伙人 / 站内消息）
+- 分批完工入库（要批次表）、工单从订单自动生成、销售应收 / 退货/红冲、出库预占
 - 期四（**部署已降为可选**，见 `plan-changes.md` D-012：只做本地三容器 + 服务器 `remote` 档实测）
+- 期四补的 7 张表：`sys_config` / `sys_oper_log` / `inv_stock_warn` / `kb_doc_version` /
+  `kb_chat_history` / `agent_config` / `agent_exec_record`；以及消息中心整页、智能体搭建 3 子页
 
 ## 下一步
 
-**3A-1 已验收。现在先做 provider 收口，再做 3A-2 CRM。** 收口的理由见 `D-012.5` / `D-012.6`：
-`off` 档会撤掉拒答护栏、换 provider 后旧向量静默失效、搜索层只有 `local + local` 一条用例。
+**期三收尾完毕，下一站期四。** 期四的定位已经变过（`plan-changes.md` D-012）：
+部署不是必做项，实际投入 30–50h，只做「本地三容器一条命令起全栈 + 2C2G 上验 `remote` 档」。
 
 顺序按依赖排：
 
-1. ~~表 + 迁移~~ ✅ `kb_document` + `kb_chunk` + HNSW（0004，升降都验过）
-2. ~~解析与入库~~ ✅ md/txt/docx/pdf，PDF 记页码，docx 保标题层级
-3. ~~检索服务~~ ✅ 向量召回 20 → 精排 → 阈值 0.5 判拒答 → 引用带 `section_path`
-4. ~~HTTP 接口~~ ✅ `/kb/documents`（上传 / 列表 / 详情 / 重灌）、`/kb/ask`；菜单码已进种子
-5. ~~前端两页~~ ✅ 文档管理（上传 + 切片抽屉 + 重灌）+ 问答页（引用可展开）；**已在真实浏览器点过**
-6. ~~版本恢复~~ ✅ 同名重传 → 版本 +1、旧版 `is_current=false` 且只读；内容没变不造版本；可一键回滚；**旧版本不参与问答**
-7. ~~3A-1 验收~~ ✅ `phase3.md` 已勾选并封口
-8. ~~provider 收口~~ ✅（2026-11-30）`off` / 精排失败改 fail-closed（`rerank_unavailable` / `no_reranker`）；
-   `kb_chunk.embedding_model` 存成 `local:bge-m3` 指纹，不匹配报 `provider_mismatch` 而不是"没有相关内容"；
-   补 9 格矩阵 + 3 条降级用例，测试 168 → **180**
-9. ~~3A-2 CRM~~ ✅（2026-11-30）22 张表；公海认领先到先得、回收任务带 advisory lock、销售角色有 4 个 `crm:*` 码
-10. ~~3B 销售订单与出库~~ ✅（2026-11-30）24 张表；出库整单扣库存（行锁 + 流水唯一约束兜重复）；
-    仓库跨部门出库、销售只看自己的单；经营日报是聚合查询不建表
-11. 剩下：**3C**（生产工单 + 合伙人 5 tab + 风险扫描 + 智能体任务 + 站内消息）
-    → 期四（本地三容器 + 2C2G `remote` 实测）→ 期五（展示包）
+1. ~~期三全部~~ ✅（2026-12-01 3C 收尾：生产工单 / 合伙人 4 tab / 风险扫描 / 智能体任务 / 站内消息）
+2. **期四 · 补齐**：智能体搭建 3 子页（`agent_config` / `agent_exec_record`，**高级智能体只做真实固定链，不做 DAG**）、
+   消息中心整页、批量导入导出最小版（客户 + 物料两个模板）、`sys_oper_log` / `sys_config`
+3. **期四 · 加固**：附件安全、依赖扫描、E2E 关键路径
+4. **期四 · 交付**：本地三容器（`deploy/` 加 api + web）、2C2G 只验 `remote` 档（冷启动 / 上传 / 检索）、README
+5. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+   90 秒演示脚本、录屏；验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
@@ -207,6 +202,24 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 
 无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
 
+## 已完成（期三 · 3C 生产工单 / 合伙人 / 风险 / 智能体 / 站内消息）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 建表 | `alembic/versions/0007~0009` | 9 张：`prod_work_order` / `partner_config` / `partner_settle_rule` / `partner_performance` / `partner_settle_flow` / `biz_risk` / `agent_task` / `agent_exec_log` / `sys_notice`；**23 → 32 张业务表** |
+| 工单 | `app/models/prod.py` / `services/prod.py` | 英文状态枚举；完工入库一次全量，`UNIQUE(ref_type, ref_item_id, type)` 兜重复（参照点几次加几次） |
+| 分权 | `app/core/deps.py` `compute_principal()` | `partner_config` 的菜单码与数据范围**并进 Principal**（只放大不缩小）；参照存了从不读 |
+| 分利 | `app/services/partner.py` | 基数 = 订单金额或业绩金额，`base × ratio`；两条触发口（出库后 / 台账后），**没算成要返回原因** |
+| 幂等 | `partner_settle_flow` 两个部分唯一索引 | `(企业, 模式, order_id)` 与 `(企业, 模式, performance_id)` 各一条 |
+| 风险 | `app/services/risk.py` / `models/risk.py` | 5 个扫描器 + `fingerprint` 去重；处置过的不翻回，问题消失自动收口；**只有待办中心一个入口** |
+| 智能体 | `app/services/agent.py` / `jobs/agent_scheduler.py` | 4 个模板真执行；`manual|daily` + `daily_at`（不引 cron）；模型只写文案，判定全在规则 |
+| 站内消息 | `app/services/notice.py` / `models/notice.py` | 唯一发消息入口；3C 只做铃铛（列表 / 未读 / 已读），整页留期四 |
+| 接口 | `/prod` `/partner` `/risk` `/agent` `/notice` | 31 个新端点，前缀见 AGENTS §5 #7 |
+| 权限 | `app/core/menus.py` | 新增 6 个码（`prod:workorder` / `partner:*` ×4 / `agent:task`），**19 → 25** |
+| 前端 | `views/Prod/` · `views/Partner/` · `views/Agent/` · `components/NoticeBell/` | 3 页 + 待办中心风险区 + 顶栏铃铛；合伙人一页 4 tab，路由用 `meta.menus` 任一命中 |
+| 测试 | `tests/test_{prod,partner,risk,agent}.py` | 新增 49 条：工单 11 / 合伙人 16 / 风险 11 / 智能体与消息 11 |
+| 真机证据 | `docs/evidence/phase3/` | `prod-*.png` / `partner-settle.png` / `risk-workbench.png` / `agent-logs.png` / `notice-bell.png` |
+
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
 | 主题 | 决定 |
@@ -231,9 +244,9 @@ backend 12 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | DB 容器 | `eaw-db`（`pgvector/pgvector:pg16`），5432，卷 `eaw-pgdata`；Docker Desktop 需手动启动 |
 | API 端口 | 8000 |
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
-| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** |
+| 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**208 条**，约 176 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
-| 重灌脚本 | `backend/scripts/reset_demo.py`（清表 + 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
+| 测试 | `uv run pytest`（**257 条**，约 261 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 重灌脚本 | `backend/scripts/reset_demo.py`（清 32 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
-| 已知坑 | `AGENTS.md` §5（环境 **14** 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
+| 已知坑 | `AGENTS.md` §5（环境 **16** 条）+ **§6（我自己反复犯的 9 条）**，都踩过 |

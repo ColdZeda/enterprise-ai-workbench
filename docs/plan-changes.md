@@ -801,4 +801,128 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
 
 ---
 
+## D-016 3C 落地：工单一次入库、分权真进 Principal、分利基数用订单金额（2026-12-01）
+
+**触发**：3C 施工。plan §3.1 把 `prod_work_order` / `partner_*`（4 张）/ `partner_risk`→`biz_risk`
+/ `agent_task` / `agent_exec_log` / `sys_notice` 定为「对等实现 / 独立设计」。
+三处口径（分利基数、合伙人 tab 数、完工入库是否分批）**已与用户确认**，其余为实现级取舍。
+
+### D-016.1 工单完工入库只给一次机会
+
+**之前**：参照的 `stockIn()` 没有任何幂等保护——按钮点几次，库存就加几次。
+**现在**：一次全量入库，`finish_num` 就是**实际入库量**（允许 ≤ 计划量，少产了也是事实），
+写一条 `inv_movement(ref_type='prod_work_order', ref_item_id=工单 id, type='in')`；
+现成的 `UNIQUE(ref_type, ref_item_id, type)` 就是闸，第二次点必然撞约束 → 409。
+分批入库需要一张批次表承接多条流水，属范围级改动 → 进 `candidates.md`。
+
+### D-016.2 工单状态是英文枚举
+
+`pending / in_progress / done / cancelled` + CHECK；中文文案给前端（同 D-014.1 的理由）。
+`pending → in_progress → done`，`pending / in_progress → cancelled`，`done / cancelled` 是终态。
+`complete` 允许从 `pending` 直接跳到 `done`（小单不排产直接做完是常事）。
+
+### D-016.3 合伙人分权是真生效的，不是配置页摆设
+
+**之前**：参照把 `partner_config.menu_codes` / `data_scope` 存进库，**鉴权从不读**。
+**现在**：`enable=1` 的合伙人配置在建立 `Principal` 时并入——
+`menu_codes` 求并集，`data_scope` 取 `max(角色, 合伙人)`。
+可以被测出来：给一个只有 `workbench:todo` 的人加一条配置，进不去的页面变成能进。
+`sys_user.is_partner` 跟着 `enable` 同步，避免两处口径打架。
+
+### D-016.4 分利基数 = 订单金额（简化口径）
+
+`base = so_order.total_amount`，`settle_amount = round(base × ratio / 100, 2)`。
+**不拿 `purchase_price` 估毛利**：采购价会变、不含人工与运费，算出来的"毛利"站不住脚。
+页面与文档都标「简化口径，非会计口径」——宁可说清口径窄，不给一个假精确的数。
+
+### D-016.5 分利两条触发口，都不静默跳过
+
+- 订单**出库**后自动核算（`settle_type='order'`，对象 = 订单归属人）
+- **业绩台账**保存后自动核算（`settle_type='performance'`）
+
+没有规则 / 基数低于 `min_amount` / 对象不是启用中的合伙人 → **不生成流水，但要返回跳过原因**，
+页面上能看出「这条为什么没算」。参照是 `return` 了事，等于把账算没也不吭声。
+
+### D-016.6 分利幂等靠两个部分唯一索引
+
+`UNIQUE(enterprise_id, settle_type, order_id) WHERE order_id IS NOT NULL`，
+`UNIQUE(enterprise_id, settle_type, performance_id) WHERE performance_id IS NOT NULL`。
+参照只靠"先查一次再插"，并发下会双写；索引是最后一道闸。
+
+### D-016.7 `biz_risk` 用 fingerprint 去重，处置入口只有一个
+
+`fingerprint = source:biz_type:biz_id` + `UNIQUE(enterprise_id, fingerprint)`。
+扫描器每次跑**只补充没有 open 记录的**：已经处置过的不再生成，
+否则"每天新增一条同样的到期提醒"会把待办中心淹掉。
+风险只出现在待办中心，合伙人页不做第五个 tab（plan 附录 A 的口径）。
+
+### D-016.8 智能体定时用 `daily_at`，不引 cron 表达式
+
+参照用 Quartz 六段 cron，要自己写解析器、还要处理时区与漏跑。
+我们用 `trigger_type = manual | daily` + `daily_at TIME`：
+后台循环每分钟看一眼"当前 HH:MM 命中且今天没跑过"。够演示、能测、零依赖。
+高级智能体 / 节点编排仍是期四的事，且**不做 DAG**。
+
+### D-016.9 模型只写文案，判定全在规则
+
+四个模板（风险巡检 / 库存体检 / 跟进提醒 / 订单停滞）的**查询与计数全部在服务层用规则算**；
+模型（`app/ai/gateway.py`）只拿算好的事实摘要，吐回一段人话。
+模型输出落 `agent_exec_log.output` 与 `sys_notice.content`，**不进任何业务表**。
+无 key 时网关降级返回 `None`，消息照发（用规则生成的文案），`provider=rule` 记进执行日志。
+
+### D-016.10 站内消息 3C 只做铃铛
+
+`sys_notice` + 四个接口（列表 / 未读数 / 单条已读 / 全部已读）+ 顶栏铃铛。
+完整"消息中心"菜单页按 plan 附录 A 排在期四——3C 不提前做整页。
+
+### D-016.11 菜单码 19 → 25
+
+新增 `prod:workorder` / `partner:config` / `partner:rule` / `partner:performance` /
+`partner:settle` / `agent:task`。
+仓管多拿 `prod:workorder`（完工入库和收货、出库一样是仓库动作）；
+销售（`sales01` 同时是业务合伙人）多拿 `partner:performance` + `partner:settle`。
+**改种子前先确认没有用例依赖"销售恰好没有某个码"**（D-013 的教训）——已核过，无。
+
+### D-016.12 表数口径统一
+
+**23 张业务表 → 32 张**（迁移 `0007` / `0008` / `0009`）。
+此前 AGENTS §4 与 STATUS 写的"24 张表"把 `alembic_version` 也数进去了
+（19→22→24 与 18/21/23 张业务表逐一对应，能对上）。
+从这条起，文档里的张数**一律指业务表**，不再混入 `alembic_version`。
+
+### D-016.13 种子数据
+
+- `prod_work_order`：`WO-<当日>-0001`，IT-005（三相异步电机）×5，`pending`，留给"完工入库"演示
+- `partner_config`：`sales01` 业务合伙人 / 本人 / 默认比例 5% / `menu_codes` 空（**不改他现有权限**）
+- `partner_settle_rule`：`sales01` 两条——`order` 5%、`performance` 10%（两个模式比例不同，能看出区别）
+- `agent_task`：两条——风险巡检（08:00）、跟进提醒（09:00）
+- `sys_notice` 不预置：消息由"执行一次智能体任务"现场产生，演示时看得到铃铛红点
+
+### D-016.14 前端路由支持"任一菜单码命中"
+
+合伙人页是**一个页面 4 个 tab，每个 tab 一个菜单码**。原来的 `meta.menu` 只能写一个码，
+写 `partner:config` 会让只拿 `partner:performance` 的人整页都进不去。
+
+**之前**：`filterRoutesByMenus` 只认单码 `meta.menu`。
+**现在**：新增 `meta.menus?: string[]`，**任一命中即可**进路由；页面内部再按码逐个显隐 tab。
+`meta.menu` 保留不动，其他页面不受影响。
+
+### D-016.15 AI 场景表加一条 `agent_digest`
+
+原来 4 个场景都是"用户提问 → 模型回答"。智能体晨报是另一种：**规则已经算完了，
+模型只负责说人话**。所以新场景 `agent_digest` 的 `SCENE_TOOLS` 是**空元组**——
+它连一个工具都调不了，从注册表层面就断了"让模型自己去查"的路。
+这也是红线 §1.10（工具策略由服务端定）在场景层的体现。
+
+### D-016.16 智能体定时判断踩到时区坑（第二次）
+
+`agent_task.last_run_at` 存 UTC，`due_tasks()` 收到的 `now` 是业务时区的本地时间。
+第一版直接拿 `last_run_at.date() == now.date()` 比：东八区 08:00 跑完之后 UTC 还是前一天，
+**同一天会被重复触发**。修法与经营日报那条一致——比较前先 `astimezone(业务时区)`。
+
+这是本期第二个时区 bug（第一个在 `phase3.md` 第六段第 3 条）。两次都是"跨日边界"，
+两次都是靠测试里的**固定入参**发现的，不是靠跑一遍。
+
+---
+
 

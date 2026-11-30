@@ -84,9 +84,39 @@
 - [x] 接口 9 个 + 前端两页（销售订单含日报卡片、待出库）
 - [x] 真机验证：浏览器点「出库」→ IT-001 600→590、IT-002 90→85，两张 out 流水
 
-### 3C · 生产工单 + 合伙人 5 tab + 风险扫描 + 智能体任务 + 站内消息（未开始）
+### 3C · 生产工单 + 合伙人 4 tab + 风险扫描 + 智能体任务 + 站内消息（完成，2026-12-01）
 
-出口：工单完工入库，分利可算。
+出口：工单完工入库，分利可算——**两条全部达成**，证据见文末第七段。
+
+- [x] 建表 9 张（迁移 `0007` / `0008` / `0009`）：`prod_work_order` / `partner_config` /
+      `partner_settle_rule` / `partner_performance` / `partner_settle_flow` /
+      `biz_risk` / `agent_task` / `agent_exec_log` / `sys_notice`；**23 → 32 张业务表**，升降往返各跑一遍
+- [x] 工单状态机 `pending / in_progress / done / cancelled`（英文枚举，不抄参照的中文默认值）
+- [x] 完工入库**一次全量**：锁工单 + 锁物料 → 加库存 → 写一条 `inv_movement(type=in)` →
+      `UNIQUE(ref_type, ref_item_id, type)` 兜住重复入库（参照的 `stockIn()` 点几次加几次）
+- [x] 分权**真生效**：`partner_config` 的 `menu_codes` / `data_scope` 在建立 `Principal` 时并入
+      （只放大不缩小），配置保存同步 `sys_user.is_partner`
+- [x] 分利规则 `order / performance` 两种模式、比例 + 起算门槛；分权配置与规则都按 (人, 模式) 唯一
+- [x] 分利核算**两条触发口**：订单出库后自动按订单核算、业绩台账保存后自动按业绩核算；
+      没规则 / 低于门槛 / 不是合伙人 → 不生成流水但**返回跳过原因**
+- [x] 幂等靠两个部分唯一索引（`order_id` / `performance_id` 各一条），并发下不会双写
+- [x] 结算流水可「确认结算 / 作废」，已结算不能作废
+- [x] 风险扫描 5 个来源（库存 / 应付逾期 / 客户未跟进 / 订单停滞 / 工单超期），
+      `fingerprint` 唯一去重，处置过的不再翻回，问题消失自动收口
+- [x] 智能体任务 4 个模板真实执行：查询与计数全在规则里，模型只写文案，
+      输出落 `agent_exec_log` 与 `sys_notice`，**不进任何业务表**
+- [x] 定时用 `trigger_type=manual|daily` + `daily_at`（不引 cron 解析器），后台循环每分钟看一眼
+- [x] 站内消息：`sys_notice` + 4 个接口 + 顶栏铃铛（列表 / 未读数 / 单条已读 / 全部已读）
+- [x] 权限：新增 6 个菜单码（`prod:workorder` / `partner:config` / `partner:rule` /
+      `partner:performance` / `partner:settle` / `agent:task`），**19 → 25 个**
+- [x] 前端三页：生产工单、合伙人（4 tab 一页）、智能体任务（日志走抽屉）+ 待办中心风险区 + 顶栏铃铛
+- [x] 测试新增 **49 条**（工单 11 / 合伙人 16 / 风险 11 / 智能体与消息 11），208 → **257**
+- [x] 真机验证：工单完工入库、风险扫描与处置、出库自动分利、确认结算、业绩分利、
+      智能体执行、铃铛已读，截图在 `docs/evidence/phase3/{prod,partner,risk,agent,notice}-*.png`
+
+> 与参照的四处**故意不同**：①工单入库不许重复点 ②分权要真进 `Principal`（参照存了不读）
+> ③分利幂等靠索引而不是"先查一次" ④风险只有待办中心一个入口，合伙人页不做第五个 tab。
+> 理由见 `plan-changes.md` D-016。
 
 ## 门槛
 
@@ -96,7 +126,7 @@
 - [x] `plan.md` §7 3A-1 的验收出口（能问答且能拒答、引用可展开）——证据见文末第四段
 - [x] `plan.md` §7 3A-2 的验收出口（公海回收定时任务跑通、客户可认领/释放）——证据见文末第五段
 - [x] `plan.md` §7 3B 的验收出口（下单 → 出库 → 库存减 → 可付款）——证据见文末第六段
-- [ ] 3B / 3C 各自的验收出口
+- [x] `plan.md` §7 3C 的验收出口（工单完工入库、分利可算）——证据见文末第七段
 
 ## 证据
 
@@ -237,4 +267,44 @@
    被算进前一天，`orders` 统计成 0。修法：用配置时区构造当天 00:00 再 `astimezone(UTC)`，
    并补一条纯函数回归用例 `test_day_bounds_follow_business_timezone`（断言 12-01 的窗口
    是 `11-30T16:00Z → 12-01T16:00Z`）。**这类 bug 只在特定时段出现，必须用固定入参测，不能靠跑一遍。**
+
+### 2026-12-01 · 生产工单 / 合伙人 / 风险 / 智能体 / 站内消息（3C，整段完成）
+
+| 项 | 命令 / 操作 | 结果 |
+|---|---|---|
+| 测试 | `uv run pytest` | **257 passed**（新增 49 条），约 261 秒 |
+| lint / 类型 | `ruff check .` · `ruff format --check .` · `mypy app` | 全过，mypy **109 files** strict 无 issue |
+| 前端 | `pnpm ts:check` · `pnpm build` · `eslint` | 全过 |
+| 迁移 | `upgrade head` → `downgrade 0006` → `upgrade head` | 三遍都成功；`pg_tables` **24 → 33 → 24 → 33** 行（23 → 32 张业务表 + `alembic_version`） |
+| 重置脚本 | `scripts/reset_demo.py --yes` | 「已清空 32 张表、重置 5 个序列」，表清单自动跟上了新表 |
+| 种子 | `python -m app.seed` | 工单 `WO-20261201-0001`（IT-005 ×5，待排产）/ `sales01` 合伙人配置 + 2 条分利规则 / 2 个智能体任务 |
+| 完工入库 | `/prod/work-orders` 点「完工入库」→ 填 5 → 确定 | 工单 `WO-20261201-0001` 状态 → **已完工**、已入库 5；`md_item` IT-005 库存 **12 → 17**；`inv_movement` 一条 `in / 5 / 12→17 / ref=prod_work_order#1`；站内消息 1 条给仓管（截图 `prod-work-orders.png` / `prod-complete.png`） |
+| 重复入库 | 用例 `test_complete_twice_is_rejected_and_stock_unchanged` | 第二次 409，**库存一个数都不变**（参照的 `stockIn()` 在这里会加两次） |
+| 风险扫描 | 待办中心点「跑一次扫描」 | 4 条：2 个低库存 + 应付 #1 逾期 5 天 + 客户「宁波海翔」40 天未跟进；顶部「待处置风险」4（截图 `risk-workbench.png`） |
+| 风险处置 | 点一条「处置」 | 待处置 4 → **3**，该条 `status=handled`、`handled_by=admin` |
+| 分利（订单） | 仓管出库 `SO-20261201-0001` | 库存 IT-001 **600 → 590**、IT-002 **90 → 85**；同时自动生成结算流水：基数 **2157.00** × 5% = **107.85**，`pending`，来源写「订单 … 出库后自动核算」 |
+| 分利（业绩） | 合伙人 · 业绩 · 登记 1000.00 | 台账 `ratio=10.00` / `estimate=100.00`（与流水金额一致），生成第二条流水 `performance` **100.00** |
+| 结算确认 | 合伙人 · 结算 点「确认结算」 | 流水 → `settled`；汇总从「待结算 107.85 / 已结算 0.00」变成「**待结算 0.00 / 已结算 107.85**」（截图 `partner-settle.png`） |
+| 分权生效 | 用例 `test_partner_config_actually_grants_menu` | 只有 `workbench:todo` 的账号访问 `/inv/low-stock` **403**；给一条 `partner_config(menu_codes=['inv:stock'])` 后同一 cookie 再请求 **200**；停用后回到 403 |
+| 智能体 | `/agent/tasks` 点「立即执行」 | 日志 `success / manual / rule / no_endpoint`，输出「风险巡检完成：本轮扫到 4 条风险，新增 0 条，已存在 4 条，自动收口 0 条」+ 未处置清单（截图 `agent-logs.png`） |
+| 站内消息 | 顶栏铃铛 | 红点 1，展开看到「风险预警 / 每日经营风险巡检 / …」，点一下变已读（截图 `notice-bell.png`） |
+| 越权 | 用例 `test_api_rejects_user_without_prod_menu` / `…_risk_…` / `…_agent_…` | `sales01` → 403、无 `workbench:todo` 的账号 → 403、`wh01` → 403 |
+
+施工中在浏览器里点出来的四个问题（都已修）：
+
+1. **`page_size=200` 打 422**：后端列表都有 `Query(le=100)`，前端传 200 直接 422。
+   更糟的是它把 `onMounted` 里的 `await loadItems()` 打崩，**整页列表跟着空白**——
+   看起来像"工单没建成功"，其实是下拉的数据源先失败。改：传 100，且 `onMounted` 用
+   `Promise.allSettled`（主内容不该被一个次要下拉拖死）。同一处 bug 在 `/org/users` 上也犯了一次。
+2. **铃铛展开显示「暂时没有消息」**：`@update:visible` 在受控 `visible` + 外层 div 点击的组合下
+   根本不触发，列表请求一次都没发出（后端日志里没有 `/notice/list`）。改成 `watch(open)`。
+3. **智能体定时判断的时区**（见 `plan-changes.md` D-016.16）：`last_run_at` 是 UTC，
+   和业务时区的 `now` 直接比 `.date()` → 早上跑完当天还会重复触发。
+4. **文案里的 `**` 原样显示**：`ElMessageBox` 和普通 HTML 都不认 markdown 加粗，
+   「且\*\*只能入库一次\*\*」会带着星号出现在对话框里。去掉星号。
+
+> 这一段的四个问题里有三个是**同一个病根**：只跑编译和测试，不打开浏览器看。
+> 页码上限（422）、组件事件不触发（空白面板）、markdown 当富文本用（多余字符），
+> 测试和 `ts:check` 全都拦不住——它们只在真实点击时才现形（AGENTS §6 #5）。
+
 
