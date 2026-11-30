@@ -1,4 +1,4 @@
-# STATUS
+﻿# STATUS
 
 > 更新于 2026-11-30。滚动覆盖，不追加历史。目标：10 秒读完。
 
@@ -12,7 +12,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 133 passed，约 120 秒
+   uv run pytest                                  # 全量 158 passed，约 120 秒
    ```
 4. 起两个服务（开发时要两个终端）：
    ```powershell
@@ -33,7 +33,7 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **133 测试**）
+**CI 到 #12，最新一次双 job 全绿**：backend（ruff / mypy / 迁移升降 / **158 测试**）
 + frontend（pnpm 锁定安装 / vue-tsc / 生产构建）。
 
 已完成：
@@ -49,7 +49,7 @@
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
 - **前端 9 个页面**：登录 / 待办工作台 / 待审草稿箱 / AI 动作台账 / 助手浮层 /
   采购申请 / 审批 / 收货 / 库存 / 应付（含付款）
-- **17 张表、133 个测试全绿**，ruff / mypy strict（72 文件）干净；前端 `ts:check` 与 `build` 通过
+- **17 张表、158 个测试全绿**，ruff / mypy strict（72 文件）干净；前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
 
@@ -67,17 +67,18 @@
 
 ## 下一步
 
-**当前在 3A-1 知识库的中段。** 已完成：provider 层（向量 / 精排各三档）、切片器、检索探针。
-没做：建表与迁移、上传与解析、检索服务与问答接口、前端两个页面、权限与版本。
+**当前在 3A-1 知识库的中后段。** 已完成：provider 层、切片器、解析、入库（两段式向量化）、
+检索与拒答（阈值 0.5）、迁移 0004、种子语料。没做：HTTP 接口、前端两个页面、权限种子、版本恢复。
 
 顺序按依赖排：
 
-1. **表 + 迁移**：`kb_document`（分类 / 可见范围 / `vector_status` / `chunk_count`）+ `kb_chunk`（`vector(1024)`）
-2. **解析与入库**：md / txt / docx / pdf（PDF 只取文本层 + 页码），切片复用 `app/kb/chunking.py`
-3. **检索服务**：向量召回 20 → 精排 → **阈值 0.5 判拒答** → 返回引用（`section_path` 切片里已带）
-4. **问答接口**：降级链 local → remote → off（关键词 + `to_tsvector`）
+1. ~~表 + 迁移~~ ✅ `kb_document` + `kb_chunk` + HNSW（0004，升降都验过）
+2. ~~解析与入库~~ ✅ md/txt/docx/pdf，PDF 记页码，docx 保标题层级
+3. ~~检索服务~~ ✅ 向量召回 20 → 精排 → 阈值 0.5 判拒答 → 引用带 `section_path`
+4. **HTTP 接口**：`/kb/documents` 上传与列表、`/kb/ask`；菜单码 `kb:doc` / `kb:ask` 已在 `menus.py`，**还要进种子授权**
 5. **前端**：知识库管理页 + 问答页（引用抽屉）
-6. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
+6. 版本恢复（同名重传 → 新版本，旧版只读）
+7. 之后：3A-2 CRM → 3B 销售订单 → 3C → 期四部署（**服务器已归本项目，commerce-core 已永久停用**）
 
 ## 已完成（期二 · 前端）
 
@@ -136,7 +137,11 @@
 | 配置 | `app/core/config.py` | `EAW_EMBED_*` / `EAW_RERANK_*`；`embed_dim` 默认 **1024**（表结构级约束） |
 | 探针 | `backend/scripts/probe_kb_retrieval.py` | 297 块 / 20 题：`recall@5` **15/15**，可答分数 0.876–0.999 vs 不可答 **≤0.087** |
 | 语料 | `seed/kb/` | 6 篇种子制度 / 流程 / 手册，约 7 500 字，切 42 块，逐条对齐代码行为 |
-| 测试 | `tests/test_kb_{providers,chunking}.py` | 31 个新用例，**不需要 DB / 真模型 / 网络** |
+| 建表 | `backend/alembic/versions/0004_kb_tables.py` | `kb_document` + `kb_chunk`（`vector(1024)`）+ HNSW；upgrade / downgrade / 再 upgrade 三遍都过 |
+| 解析 | `backend/app/kb/parsing.py` | md/txt（含 GBK 回退）、docx（Heading → markdown）、pdf（逐页 + 页码，不做 OCR） |
+| 入库 | `backend/app/services/kb.py` | **两段式**：事务 A 落文档与切片 → **关事务**调模型 → 事务 B 回写向量；失败记 `vector_status=2` 不抛 |
+| 检索与拒答 | `backend/app/kb/search.py` | 召回 20 → 精排 → **阈值 0.5 判拒**；无 provider 退字符二元组关键词检索；文档可见范围 all / dept |
+| 测试 | `tests/test_kb_*.py` | **新增 56 个用例**（provider 20 / 切片 11 / 解析 10 / 入库 5 / 存储 4 / 检索 6），一律不需要真模型
 
 ## 卡点
 
@@ -168,6 +173,6 @@
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期） |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**133 条**，约 120 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**158 条**，约 120 秒）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 12 条）+ **§6（我自己反复犯的 8 条）**，都踩过 |
