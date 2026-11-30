@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     # 送进精排的候选数。这个值直接决定延迟（2C2G 上 10 对约 2.9 秒）。
     rerank_top_n: int = Field(default=10, ge=1, le=50)
 
+    # ---- 知识库：检索与拒答 ----
+    # 召回多少块送进精排。20 是探针里的实测值：recall@20 已经 15/15，再多只是白花延迟。
+    kb_recall_k: int = Field(default=20, ge=1, le=100)
+    # 精排分数低于它就拒答。**0.5 是 297 块语料下扫出来的**（可答 0.876 起、不可答 0.087 止），
+    # 换 provider 或语料大改之后必须重新标定，不能当常数用。
+    kb_answer_min_score: float = Field(default=0.5, ge=0.0, le=1.0)
+    # 最终给用户看几块
+    kb_top_k: int = Field(default=5, ge=1, le=20)
+
     # ---- 前端开发服务器（仅 dev 的 Origin 白名单；prod 前后端同源，用不到 CORS）----
     # 5173 是 Vite 默认端口，4000 是本项目前端实际端口
     # （改端口必须同步这里，见 plan-changes D-008.4）
