@@ -21,6 +21,9 @@ class Scene(StrEnum):
     # 智能体晨报：把规则算好的事实写成一段人话。**没有工具可调**——
     # 它不是"让模型去查"，是"让模型把已经查好的结果说清楚"。
     AGENT_DIGEST = "agent_digest"
+    # 智能体搭建（4B）：配置里写死的只读工具，按顺序跑完再让模型写摘要。
+    # 模型**也不能在这里挑工具**——`tools` / `chain` 是人在页面上勾的。
+    AGENT_BUILD = "agent_build"
 
 
 # 场景 → 允许使用的工具。**不在表里的场景没有工具可调**（默认拒绝）。
@@ -37,6 +40,13 @@ SCENE_TOOLS: dict[Scene, tuple[str, ...]] = {
     Scene.SUPPLIER_INSIGHT: ("query_supplier", "query_price_history"),
     Scene.DRAFT_EXPLAIN: ("revise_draft",),
     Scene.AGENT_DIGEST: (),
+    # 只给只读工具：搭建页试跑不建单，避免和"草稿确认协议"纠缠（那条路必须人工点确认）
+    Scene.AGENT_BUILD: (
+        "query_stock",
+        "query_supplier",
+        "query_price_history",
+        "query_pending_requests",
+    ),
 }
 
 

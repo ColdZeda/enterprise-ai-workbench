@@ -48,6 +48,9 @@ class Menu:
     PARTNER_SETTLE: Final = "partner:settle"
     # 智能体任务（执行日志走抽屉，不单设码）
     AGENT_TASK: Final = "agent:task"
+    # 智能体搭建（4B）：改配置与看试跑记录是两件事，分开
+    AGENT_BUILD: Final = "agent:build"
+    AGENT_RECORD: Final = "agent:record"
     # 设置：改配置与看操作日志是两件事，不合成一个码
     SYSTEM_CONFIG: Final = "system:config"
     SYSTEM_LOG: Final = "system:log"
@@ -79,6 +82,8 @@ ALL_MENU_CODES: Final = (
     Menu.PARTNER_PERFORMANCE,
     Menu.PARTNER_SETTLE,
     Menu.AGENT_TASK,
+    Menu.AGENT_BUILD,
+    Menu.AGENT_RECORD,
     Menu.SYSTEM_CONFIG,
     Menu.SYSTEM_LOG,
 )

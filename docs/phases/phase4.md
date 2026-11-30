@@ -80,12 +80,31 @@
 
 ## 4B · 智能体搭建
 
-- [ ] `agent_config`：简易 / 高级两形态合一表（`mode` = simple / advanced），高级只存**固定链**定义
-      （**不做 DAG、不做节点表**，参照的节点表本身不执行）
-- [ ] `agent_exec_record`：一次执行的完整记录（输入 / 步骤 / 输出 / 耗时 / 状态），与已有
+- [x] `agent_config`：简易 / 高级两形态合一表（`mode` = simple / advanced），高级只存**固定链**定义
+      （**不做 DAG、不做节点表**，参照的节点表本身不执行）—— 迁移 `0011`
+- [x] `agent_exec_record`：一次执行的完整记录（输入 / 步骤 / 输出 / 耗时 / 状态），与已有
       `agent_task`（任务定义）、`agent_exec_log`（单步日志）区分：**task 是"要做什么"，record 是"这次做得怎样"**
-- [ ] 3 子页：简易智能体（表单 + 试跑）、高级智能体（固定链选择 + 试跑）、执行记录（列表 + 抽屉看步骤）
-- [ ] 试跑走已有 Gateway + ToolPolicy，**不新增工具档位**
+- [x] 3 子页：简易智能体（表单 + 试跑）、高级智能体（固定链选择 + 试跑）、执行记录（列表 + 抽屉看步骤）
+- [x] 试跑走已有 Gateway + ToolPolicy，**不新增工具档位**（新增的只是一个场景 `agent_build`：
+      白名单 = 4 个只读工具，草稿工具不进来）
+
+**工具不是模型挑的，是人在页面上勾的**——这是 4B 与"AI 助手"最大的区别：
+助手让模型在允许的工具里挑，搭建页把工具**写死在配置里**。模型只写最后那段话。
+
+### 4B 证据（2026-12-01）
+
+| 项 | 实测 |
+|---|---|
+| 表数 | 34 → **36**；菜单码 27 → **29**（`agent:build`、`agent:record`）；测试 270 → **285** |
+| 迁移 | `0011_agent_config_record.py`；`upgrade head` 在 dev 库跑通；`_ALL_TABLES` 同步到 36 张 |
+| 简易形态 | 种子「库存周报助手」勾 2 个工具 → 试跑 2 步（`query_stock` 8 个物料 / `query_pending_requests` 0 张待审批），11 ms，截图 `agent-simple-run.png` |
+| 高级形态 | 种子「补货三查」固定链 3 步 → 试跑按序执行：`query_stock{below_safety:true}` 命中 **2 个低于安全线**（IT-002/IT-003）、`query_price_history{IT-002}` 1 条历史价、`query_supplier` 3 家，18 ms，截图 `agent-advanced-run.png` |
+| 记录页 | 两次试跑都落库，列表显示形态 / 步骤数 / 状态 / provider / 耗时；进抽屉看每步参数与摘要，截图 `agent-records.png` |
+| 无模型时的行为 | `provider=rule`、`fallback_reason=no_endpoint`，输出是**工具事实清单**（不编），页面标「降级」 |
+| 失败路径 | ① 停用后试跑 → 400，**库里没有新记录**（在按钮上点了真实一轮，`agent_exec_record` 仍是 2 条）；② 用例 `test_step_without_permission_marks_record_failed`：只有 `agent:build` 没有 `inv:stock` 的账号跑第一步就失败，记录 `status=failed`、`steps[0].error` 含「权限」 |
+| 权限分开 | `sales01` 三个接口（configs / records / tools）全 403；`agent:task` 也不给他——三个码各管各的 |
+| **没截到的** | 400 / 校验错的 Toast（`ElMessage` 3 秒消失，同 D-017.5）。文案由后端用例与前端 `JSON.parse` 兜底断言，没假装截到 |
+
 
 ## 4C · 库存与知识库补口
 

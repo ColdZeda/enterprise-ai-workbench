@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from app.models.agent import AgentExecLog, AgentTask
+from app.models.agent import AgentConfig, AgentExecLog, AgentExecRecord, AgentTask
 from app.models.ai import AiAction, AiDraft
 from app.models.crm import CrmCustomer, CrmDailyReport, CrmFollow
 from app.models.finance import Payable, Payment
@@ -35,7 +35,9 @@ from app.models.sales import SalesOrder, SalesOrderItem
 from app.models.system import OperLog, SysConfig
 
 __all__ = [
+    "AgentConfig",
     "AgentExecLog",
+    "AgentExecRecord",
     "AgentTask",
     "AiAction",
     "AiDraft",

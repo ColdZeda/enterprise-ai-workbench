@@ -1081,6 +1081,73 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
 400 的 Toast 没截到图（同 D-017.5）：`ElMessage` 3 秒消失，工具往返比它长。
 文案由用例断言（「列表默认分页大小」必须是整数，收到「abc」），不假装截到。
 
+---
+
+## D-019 · 期四 4B：智能体搭建（2026-12-01）
+
+`plan.md` 未改：`agent_config`（参照 simple 17 + advanced 15 合并）与 `agent_exec_record`（12 字段）
+本来就在 §3.1 的清单里。本条记实现口径，尤其是"高级形态为什么不是 DAG"。
+
+### D-019.1 高级 = 固定链（JSONB 有序清单），不是节点表
+
+- `agent_config.chain` = `[{"tool": "query_stock", "args": {"below_safety": true}}, ...]`
+- 执行：按数组顺序跑，**每步的参数写死在库里**；某一步失败就停（唯一控制流）。
+- 没有条件分支、没有环、没有并行，所以不是 DAG，也不需要 `agent_advanced_node` 那张表。
+  参照项目那张节点表**它自己也不执行**——抄过来只会得到一个"能存不能跑"的编辑器。
+
+代价说清楚：想表达"如果 A 有库存就跳过 B"这种逻辑，现在做不到，得写一个新工具。
+这个代价是**故意的**——真需要编排时应该立项做 DAG，而不是让一张 JSONB 慢慢长出图灵完备性。
+
+### D-019.2 `agent_exec_record` 与 `agent_exec_log` 不合并
+
+| 表 | 谁写 | 一行是什么 |
+|---|---|---|
+| `agent_exec_log` | `services/agent.py`（定时任务） | 某次定时任务跑的日志，`task_id` 关联 |
+| `agent_exec_record` | `services/agent_build.py`（试跑） | 某次试跑的完整记录，`steps` JSONB 带每步工具/参数/耗时/摘要 |
+
+合并的坏处是"定时跑的"和"人点的"混在同一列里：`last_run_at` 那套周期逻辑会跟着脏。
+两张表各自的 CHECK、索引也更简单。**冗余 `config_name`** 是有意的：配置改名或删掉之后，
+历史记录还要看得懂当时跑的是谁。
+
+### D-019.3 新增一个场景 `agent_build`，工具清单仍由服务端定
+
+`Scene.AGENT_BUILD` 的白名单 = 4 个只读工具（`query_stock` / `query_supplier` /
+`query_price_history` / `query_pending_requests`），**两个草稿工具不在里面**：
+建单必须走"草稿 → 人工确认"那条协议，搭建页不该成为绕开它的捷径。
+
+场景加在 `app/ai/scenes.py`（代码里），前端只能传枚举——不能传工具名集合。
+执行统一走 `registry.invoke(name, args, ctx, scene=Scene.AGENT_BUILD)`：
+未注册 / 没菜单码 / `write` 档照样被拒，**库里被手改也变不成写入通道**。
+
+与"AI 助手"的区别值得记一笔：
+
+- 助手：模型在允许的工具里**自己挑**，边挑边跑（多轮 tool calling）；
+- 搭建页：工具**人在页面上勾**、顺序固定，模型只写最后那段话，`gateway.chat` 不传 `tools`。
+
+### D-019.4 前端：一个 Builder + 两个薄壳，三个路由
+
+`views/Agent/Builder.vue` 是共用实现（`props.mode`），`Simple.vue` / `Advanced.vue` 各 8 行壳。
+**不把同一个组件挂到两条路由上**：模板 Layout 不按 path 加 key，同组件在两条路由间切换时
+实例会被复用，抽屉、分页、编辑中的表单会串到另一条路由上。
+
+菜单码两个（`agent:build` 管前两页、`agent:record` 只管记录页），路由三个：
+
+- `/agent/simple`、`/agent/advanced` → `agent:build`
+- `/agent/records` → `agent:record`
+
+### D-019.5 表数 / 菜单码 / 测试数（4B）
+
+- 业务表 **34 → 36**（`agent_config`、`agent_exec_record`）；`reset_demo` 现在打印 **36 张表**。
+- 菜单码 **27 → 29**。
+- 测试 **270 → 285**（新增 `tests/test_agent_build.py` 15 条，含一条参数化）。
+
+### D-019.6 已知没做到的
+
+400 / 「步骤参数必须是合法 JSON」的 Toast 没截到（同 D-017.5 / D-018.7）。
+可用性靠两处兜：后端用例断言文案；前端在 `save()` 里先 `JSON.parse` 再提交，
+写错 JSON 当场提示、不发请求。
+
+
 
 ---
 

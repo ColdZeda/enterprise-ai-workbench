@@ -373,6 +373,36 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
           icon: 'vi-ant-design:robot-outlined',
           menu: 'agent:task'
         }
+      },
+      {
+        path: 'simple',
+        component: () => import('@/views/Agent/Simple.vue'),
+        name: 'AgentSimple',
+        meta: {
+          title: '简易智能体',
+          icon: 'vi-ant-design:thunderbolt-outlined',
+          menu: 'agent:build'
+        }
+      },
+      {
+        path: 'advanced',
+        component: () => import('@/views/Agent/Advanced.vue'),
+        name: 'AgentAdvanced',
+        meta: {
+          title: '高级智能体',
+          icon: 'vi-ant-design:deployment-unit-outlined',
+          menu: 'agent:build'
+        }
+      },
+      {
+        path: 'records',
+        component: () => import('@/views/Agent/Records.vue'),
+        name: 'AgentRecords',
+        meta: {
+          title: '执行记录',
+          icon: 'vi-ant-design:history-outlined',
+          menu: 'agent:record'
+        }
       }
     ]
   },

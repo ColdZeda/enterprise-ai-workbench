@@ -22,7 +22,15 @@ from app.core.logging import get_logger, setup_logging
 from app.core.menus import ALL_MENU_CODES, Menu
 from app.core.principal import Principal
 from app.core.security import hash_password
-from app.models.agent import TPL_FOLLOW_REMIND, TPL_RISK_SCAN, TRIGGER_DAILY, AgentTask
+from app.models.agent import (
+    MODE_ADVANCED,
+    MODE_SIMPLE,
+    TPL_FOLLOW_REMIND,
+    TPL_RISK_SCAN,
+    TRIGGER_DAILY,
+    AgentConfig,
+    AgentTask,
+)
 from app.models.base import DATA_SCOPE_ALL, DATA_SCOPE_DEPT, DATA_SCOPE_SELF
 from app.models.crm import CrmCustomer
 from app.models.finance import Payable
@@ -243,6 +251,7 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
     await _seed_partner(session)
     await _seed_work_order(session)
     await _seed_agent_tasks(session)
+    await _seed_agent_configs(session)
     await _seed_system(session)
     if not with_history:
         return {"depts": 4, "roles": 4, "users": 4}
@@ -719,6 +728,55 @@ async def _seed_history(session: AsyncSession, *, operator_id: int) -> dict[str,
 
     logger.info("历史单据写入完成（2 单 / 5 条流水 / 2 张应付，其中 1 张逾期）")
     return {"suppliers": len(_SUPPLIERS), "items": len(_ITEMS), "requests": 2}
+
+
+async def _seed_agent_configs(session: AsyncSession) -> None:
+    """两份智能体搭建样例：一份简易、一份高级固定链。
+
+    特意选**能真跑出结果**的步骤（低库存物料 / 历史价 / 供应商），
+    演示时点"试跑"立刻有东西看，不用先造数据。
+    """
+    rows: list[dict[str, object]] = [
+        {
+            "code": "stock-report",
+            "name": "库存周报助手",
+            "mode": MODE_SIMPLE,
+            "instruction": (
+                "你是仓储部的库存助理。根据系统查到的库存与在途申请结果，"
+                "用 2–3 句中文指出哪些物料该补货、还有哪些申请在等审批。"
+                "只能使用给出的数据，不要编造数字。"
+            ),
+            "tools": ["query_stock", "query_pending_requests"],
+            "chain": [],
+            "remark": "简易形态：勾两个只读工具，模型只负责把结果写成一段话",
+        },
+        {
+            "code": "replenish-check",
+            "name": "补货三查",
+            "mode": MODE_ADVANCED,
+            "instruction": (
+                "根据系统查到的结果，用三句话给出补货建议：先补哪个物料、"
+                "参考历史价定多少、找哪家供应商（含账期）。只能使用给出的数据。"
+            ),
+            "chain": [
+                {"tool": "query_stock", "args": {"below_safety": True}},
+                {"tool": "query_price_history", "args": {"item_code": "IT-002"}},
+                {"tool": "query_supplier", "args": {}},
+            ],
+            "remark": "高级形态：固定链三步，**没有分支**，失败就停",
+        },
+    ]
+    inserted = 0
+    for raw in rows:
+        code = str(raw["code"])
+        exists = await session.execute(select(AgentConfig.id).where(AgentConfig.code == code))
+        if exists.first() is not None:
+            continue
+        session.add(AgentConfig(**raw))
+        inserted += 1
+    if inserted:
+        await session.commit()
+        logger.info("智能体配置写入 %s 条", inserted)
 
 
 async def _seed_system(session: AsyncSession) -> None:
