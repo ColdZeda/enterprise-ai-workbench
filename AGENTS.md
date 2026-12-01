@@ -115,6 +115,7 @@
 | 25 | 下拉框明明选了「跟随 .env」，页面上却显示灰色的「请选择」 | **Element Plus 把空字符串 `''` 当成"没选"**，`el-select` 的 `modelValue=''` 就渲染 placeholder，`<el-option value="">` 永远选不上。做法：**UI 里用哨兵值**（如 `env`）表达"不覆盖"，提交时再转回 `''`；`page_value` 这类"原始页面值"要单独回传，别让 `choice`（可能是降级后的值）兼作回显 |
 | 26 | 迁移一跑就报 `constraint "...ck_kb_document_ck_kb_document_..." does not exist` | 模型里定义了命名约定（`ck_%(table_name)s_%(constraint_name)s`）时，`op.drop_constraint` / `op.create_check_constraint` 收到**裸名会再加一次前缀**。做法：改 CHECK 约束一律 `op.f("ck_<表>_<名>")` 包一层；`op.f` 标记"这个名字已经定稿"。改完**立刻跑 `alembic upgrade head` → `downgrade -1` → `upgrade head`** 三遍（期四补丁 C 的 0013 就是这么验的） |
 | 27 | 重启电脑后 `pnpm dev` 报 `EACCES: permission denied 0.0.0.0:4000` | **Windows 把 4000 划进了 Hyper-V 保留端口段**（`netsh interface ipv4 show excludedportrange protocol=tcp` 能看到 3955-4054）。做法：① 临时——`pnpm dev --port 3730`，并把该 Origin 加进 `backend/.env` 的 `EAW_DEV_ORIGINS`（否则登录 403，见 §5 #8）；② 根治——**管理员**终端 `net stop winnat` + `net start winnat`，再删掉那两行 3730 |
+| 28 | `docker compose build api web` 报 `required variable EAW_SECRET_KEY is missing a value`，可本机只想建镜像 | compose **构建时也会插值整个文件**（哪怕只建一个服务），`environment:` 里带 `:?` 的变量缺一个就 fail。本机 `deploy/.env` 原来只有 4 行（只为起 db），所以构建必挂。做法：把 `EAW_APP_ENV` / `EAW_SECRET_KEY` / 端口补进本机 `deploy/.env`（**构建不读真值**）；急用时 `$env:EAW_SECRET_KEY='dummy'; docker compose build …` 也能过 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

@@ -226,3 +226,9 @@ POST /api/v1/org/depts            -> 200   新建「质检部 · QC」
 `off` 档下四个数全是 0，读起来像"6 篇什么状态都不是"。补上 `· 未启用 N`（`Configs.vue`，
 `unavailable > 0` 才显示），见 `f-deployed-runtime-stats.png`：`共 6 篇 · 已向量化 0 · 过期 0 · 失败 0 ·
 待处理 0 · 未启用 6`。dev 库里 `done=6`，所以这个空档在本地一直没露头（同 `AGENTS.md` §6 #5）。
+
+**填 key 的位置补全了空槽**：服务器 `deploy/.env` 原来只有两个 provider 开关，没有
+`BASE_URL` / `API_KEY` 的行，用户"找不到在哪里填"——现在模板与本机/服务器的 `.env` 里都有
+成块的 9 行（三组各自的 base_url / api_key / model），行首注释写明"删掉 `# ` 再填值"。
+服务器上改完 `docker compose up -d --force-recreate api` 生效；**更省事的做法是在页面
+「设置 → 模型接入」填**：页面值覆盖 `.env`（D-027），不用 ssh、不用重启，而且 `reset_demo` 不会冲掉（D-033.4）。
