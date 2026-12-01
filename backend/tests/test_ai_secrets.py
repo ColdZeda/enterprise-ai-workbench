@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
 
 import pytest
 from app.core.config import Settings
@@ -37,11 +36,7 @@ async def _row(key: str) -> SysConfig:
 async def _logs(action: str) -> list[OperLog]:
     async with session_scope() as session:
         return list(
-            (
-                await session.execute(select(OperLog).where(OperLog.action == action))
-            )
-            .scalars()
-            .all()
+            (await session.execute(select(OperLog).where(OperLog.action == action))).scalars().all()
         )
 
 
@@ -125,9 +120,7 @@ async def test_audit_does_not_record_the_key(client: AsyncClient, seeded: None) 
 
 async def test_requires_superuser_even_with_menu_code(client: AsyncClient, seeded: None) -> None:
     async with session_scope() as session:
-        user = (
-            await session.execute(select(User).where(User.username == "buyer01"))
-        ).scalar_one()
+        user = (await session.execute(select(User).where(User.username == "buyer01"))).scalar_one()
         role_ids = [int(part) for part in user.role_ids.split(",") if part.strip()]
         roles = (await session.execute(select(Role).where(Role.id.in_(role_ids)))).scalars().all()
         for role in roles:
@@ -231,9 +224,7 @@ async def test_probe_unreachable_port_reports_humanly(client: AsyncClient, seede
     assert "请求失败" in data["message"] or "没有响应" in data["message"]
 
 
-async def test_swapped_secret_key_marks_undecryptable(
-    client: AsyncClient, seeded: None
-) -> None:
+async def test_swapped_secret_key_marks_undecryptable(client: AsyncClient, seeded: None) -> None:
     """换了 EAW_SECRET_KEY：页面必须说"要重新填"，而不是当成没配。"""
     await login(client, "admin")
     await client.put(
