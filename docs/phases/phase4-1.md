@@ -286,3 +286,14 @@ POST https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rera
 
 服务器这一轮同时把镜像重建成 D-036/D-037 的代码（`docker load` → `up -d`），
 `deploy/.env` 里也把本地/云端模型名分成了两行；重灌 6 篇后 `alembic current` 仍是 0013、三容器 healthy。
+
+## 封口（2026-12-02）
+
+本文件到此结束，不再追加。五块 + 上线 + 门槛 + 三条后续决策（D-036 模型与 key 继承 / D-037 模型名拆分 /
+D-038 组织管理顶级分组）全部落地，dev 与服务器行为一致。
+
+留给下一期的东西（都不在期四补丁范围内）：
+
+- 「模型接入」三行在 `.env` 已配好时仍显示"未就绪"——显示口径问题，记进 `candidates.md`；
+- 组织管理的「停用 / 启用」按钮没真点过（接口与用例覆盖）；
+- 期五展示包本身（`demo_up.ps1` / 90 秒脚本 / 录屏 / Pages 展示页）。

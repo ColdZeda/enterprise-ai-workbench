@@ -30,16 +30,16 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三 全部完成 · 期四 收官 · 期四补丁五块落地并已上线（剩两条门槛）**
+**期一 封口 · 期二 封口 · 期三 完成 · 期四 收官 · 期四补丁 封口（E 后当晚补完上线、门槛、模型与菜单）**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
 - `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 / 4D 全部完成**（证据各一节），**门槛 7/7 全勾**
-- `docs/phases/phase4-1.md`：**期四补丁五块全落地**——A 配置落点 / B 检索档位可切 / C 旧向量处置 /
-  D 密钥页 / **E 组织管理**（员工 / 部门 / 角色三页，写操作仅超管，复用 `system:user|dept|role`）。
-  决策见 `plan-changes.md` **D-025 ~ D-034**
+- `docs/phases/phase4-1.md`：**已封口**。A 配置落点 / B 检索档位可切 / C 旧向量处置 / D 密钥页 /
+  E 组织管理（员工·部门·角色，已挪成顶级分组「组织管理」）+ **上线** + **门槛全勾**（含真 key 的
+  `remote` 三档、服务器回退、换账号看菜单）。决策见 `plan-changes.md` **D-025 ~ D-038**
 - ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **358 passed**
   （期四补丁 B 加 9 条、C 加 6 条、D 加 16 条、E 加 3 条）
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
@@ -52,9 +52,11 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `ac4eeab` 双 job 全绿**（[run 46732125915](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46732125915)，
-2026-12-02 03:57→04:03，**358 测试**）：就是 D-036 / D-037 那一轮。
-上一个绿点 `c0e5270`（[run 46710087719](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46710087719)，
+**CI 在 `892d45b` 双 job 全绿**（[run 46738707504](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46738707504)，
+2026-12-02 04:31→04:37）：组织管理挪成顶级分组那一轮，**358 测试**。
+上一个绿点 `ac4eeab`（[run 46732125915](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46732125915)，
+03:57→04:03）：D-036 / D-037 那一轮。
+再上一个 `c0e5270`（[run 46710087719](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46710087719)，
 2026-12-02 02:02→02:09）：backend 全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up /
 **353 测试**）+ frontend 全过（锁定安装 / vue-tsc / 生产构建，56 秒）——这一轮就是期四补丁上线那次推送。
 上一个绿点 `f2e21a1`（[run 46699649564](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46699649564)）：
@@ -143,7 +145,7 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
 5. ~~期四 4C-2 · 消息中心 + 批量导入导出~~ ✅（2026-12-02）
 6. ~~期四 4D · 加固~~ ✅（2026-12-02：附件护栏 7 条用例、依赖 9→3、E2E 一条链、迁移演练 38→0→38）
 7. ~~期四 · 交付~~ ✅（2026-12-02：三容器 <http://120.24.67.82:8080>，冷启动 18 s / 内存 ≈97 MiB，README 重写）
-8. **期四补丁（进行中）**——`docs/phases/phase4-1.md`，五块按依赖排序：
+8. ~~期四补丁~~ ✅ **封口（2026-12-02）**——`docs/phases/phase4-1.md`，五块 + 上线 + 门槛全勾：
    ~~A 配置落点~~ ✅（2026-12-02：compose 改 `env_file: .env`，`EAW_EMBED_BASE_URL` / `EAW_RERANK_*`
    现在真进容器了；两份 `.env.example` 补全对话 / 向量 / 精排三组）→
    ~~B 检索档位页面可切~~ ✅（2026-12-02：`app/kb/providers.py` 唯一解析点，页面设置覆盖 `.env`、
@@ -155,11 +157,15 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
    连通性测试（只 http(s) / 5 秒 / 拒绝 169.254.0.0/16）+ `reset_demo` 保留密钥行；16 条用例）→
    ~~E 组织管理~~ ✅（2026-12-02：员工 / 部门 / 角色三页；写操作一律 `require_super`；
    `GET /org/menus` 给角色页渲染中文菜单名；3 条用例）
-9. ~~期四补丁收尾~~ **服务器同步已做（2026-12-02）**：两个镜像重建上线、`0013` 已在服务器跑过、
-   smoke 五项全过；顺手把服务器上 6 篇 `vector_status=2` 重灌成 `3 未启用`，并补了统计行里缺的「未启用 N」。
-   **只剩门槛里两条没做完的验收**：`remote` 三档要真 key、组织管理要换账号登录看菜单变化（见「卡点」）
-10. **期五 · 展示包（下一步）**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
-    90 秒演示脚本、录屏（**用 dev 环境录**，本地 local 向量化可用）；最后再拼 GitHub Pages 展示页；
+9. ~~期四补丁收尾~~ ✅ **全部做完（2026-12-02 04:xx）**：
+   ① 服务器同步（两个镜像重建上线、`0013` 跑过、smoke 全过）；
+   ② 门槛两条（`remote` 三档真 key、`buyer01` 换账号看菜单）；
+   ③ 模型换成在售的 `deepseek-flash` / `qwen3.7-*`，精排 key 留空沿用向量那串（D-036）；
+   ④ 本地/云端模型名拆开，切到 local 不再显示 qwen（D-037）；
+   ⑤ 组织管理从「设置」挪成顶级分组（D-038）。
+   服务器镜像已重建成这三条决策之后的代码，**dev 与服务器行为一致**。
+10. **期五 · 展示包（下一步，还没开工）**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+    90 秒演示脚本、录屏（**dev 与服务器现在都走云端**，录屏用哪个环境要先定）；最后再拼 GitHub Pages 展示页；
     验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
@@ -411,5 +417,9 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
-| 已知坑 | `AGENTS.md` §5（环境 **24** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |
-| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 已同步到期四补丁**：迁移 `0013` 在跑、api 内存 79.85 MiB、向量档 off（服务器不跑本地向量化），6 篇文档状态 `3 未启用` |
+| 本机服务 | 后端 = 后台 job `pwsh-a0c5f4fcb78146b2`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-91e28df30da8477b`（3730）。重启电脑后两个都要重开 |
+| `.env` 现状 | `backend/.env` 与 `repo/deploy/.env` 都填了 DeepSeek + 百炼两串 key（用户提供，**不进 Git**）；两份都设成 `remote` 档 + 本地/云端模型名分开；服务器 `~/eaw/deploy/.env` 同样已配好（key 也填了） |
+| 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；⚠️ 采购角色被加上了 `inv:warn`（门槛验证留下的，要复原就 `reset_demo.py --yes`） |
+| 已知小问题 | 「模型接入」那三行**只回显页面值**：`.env` 配好但页面没存过时，三行都显示「未就绪」，而上方档位卡写着「云端接口」。功能没问题，是显示口径没统一（记进 `candidates.md`） |
+| 已知坑 | `AGENTS.md` §5（环境 **28** 条）+ **§6（我自己反复犯的 11 条）**，都踩过 |
+| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 已两次重建镜像**：迁移 `0013` 在跑、向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组 |
