@@ -173,7 +173,11 @@ async def test_unknown_template_is_rejected(seeded: None) -> None:
 
 async def test_due_tasks_matches_minute_and_skips_today(seeded: None) -> None:
     admin = await _admin()
-    moment = datetime(2026, 12, 1, 8, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    # ⚠️ 别写死日期：`run_task` 用的真实时钟会写 `last_run_at`，而"当天不再触发"比的是
+    # **日期**。写死 2026-12-01 的话，跨过午夜这个用例就会红（2026-12-02 00:45 撞上过）。
+    moment = datetime.now(ZoneInfo("Asia/Shanghai")).replace(
+        hour=8, minute=0, second=0, microsecond=0
+    )
     async with session_scope() as session:
         task = AgentTask(
             agent_name="准点任务",
