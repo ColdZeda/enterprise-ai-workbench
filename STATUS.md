@@ -30,7 +30,7 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三 全部完成 · 期四 收官 · 期四补丁五块落地（剩服务器同步与两条门槛）**
+**期一 封口 · 期二 封口 · 期三 全部完成 · 期四 收官 · 期四补丁五块落地并已上线（剩两条门槛）**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
@@ -102,7 +102,8 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   B 检索档位页面可切（`app/kb/providers.py` 唯一解析点，页面设置覆盖 `.env`，能力检测不发请求）·
   C 旧向量处置（`vector_status` 第 4 档「未启用」+ 迁移 `0013` + 全部重灌）·
   D 模型密钥页（HKDF→Fernet 加密存库、write-only 掩码、连通性测试三条限制）·
-  E 组织管理三页（员工 / 部门 / 角色，写操作仅超管）。**决策 D-025 ~ D-034**
+  E 组织管理三页（员工 / 部门 / 角色，写操作仅超管）。**决策 D-025 ~ D-035**，
+  **2026-12-02 已上线**（两个镜像重建、`0013` 跑过、smoke 五项全过）
 - **24 → 38 张业务表、30 个菜单码、353 个测试全绿**，ruff / mypy strict（126 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
@@ -146,12 +147,12 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
    连通性测试（只 http(s) / 5 秒 / 拒绝 169.254.0.0/16）+ `reset_demo` 保留密钥行；16 条用例）→
    ~~E 组织管理~~ ✅（2026-12-02：员工 / 部门 / 角色三页；写操作一律 `require_super`；
    `GET /org/menus` 给角色页渲染中文菜单名；3 条用例）
-9. **期四补丁收尾（下一步第一件）**：两件事还没做，见「卡点」——
-   ① 服务器同步（B~E 的代码 + A 的 compose 改动，重建 api 镜像 scp 上去）；
-   ② 门槛里两条没做完的验收：`remote` 三档要真 key、组织管理要换账号登录看菜单变化
-10. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
-   90 秒演示脚本、录屏（**用 dev 环境录**，本地 local 向量化可用）；最后再拼 GitHub Pages 展示页；
-   验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
+9. ~~期四补丁收尾~~ **服务器同步已做（2026-12-02）**：两个镜像重建上线、`0013` 已在服务器跑过、
+   smoke 五项全过；顺手把服务器上 6 篇 `vector_status=2` 重灌成 `3 未启用`，并补了统计行里缺的「未启用 N」。
+   **只剩门槛里两条没做完的验收**：`remote` 三档要真 key、组织管理要换账号登录看菜单变化（见「卡点」）
+10. **期五 · 展示包（下一步）**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+    90 秒演示脚本、录屏（**用 dev 环境录**，本地 local 向量化可用）；最后再拼 GitHub Pages 展示页；
+    验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
 > **`app.seed` 不是重置脚本**，残留单据/库存它修不掉（见 AGENTS §5 #13 / `plan-changes.md` D-015）。
@@ -259,18 +260,19 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 
 ## 卡点
 
-**没有硬卡点**（远程仓库、CI 双 job、备份演练都闭环），但有 **3 件待办**，按优先级：
+**没有硬卡点**（远程仓库、CI 双 job、备份演练、期四补丁上线都闭环），但有 **2 件待办**，按优先级：
 
-1. **服务器同步（期四补丁唯一没上线的部分）**：`~/eaw` 不是 git 仓库（scp 上去的树），
-   要重建 `eaw-api` 镜像并按顺序传：`deploy/docker-compose.yml`（A 的 `env_file`）、
-   `backend/`（B~E 的代码 + 迁移 `0013`）。**迁移 `0013` 必须在容器启动时 `alembic upgrade head` 跑过**，
-   否则文档表还是三值 CHECK。核过服务器 `deploy/.env` 的 13 个键齐全，切 `env_file` 行为不变。
-2. **门槛里两条没做完的验收**（见 `docs/phases/phase4-1.md` 门槛的两个 ⚠️）：
+1. **门槛里两条没做完的验收**（见 `docs/phases/phase4-1.md` 门槛的两个 ⚠️）：
    - `remote` 三档（`off→remote`、`remote→local`、`local 不可用→退 remote`）**要真 key**，
      用户说自己填；填完在页面上点一次、留截图即可；
    - 组织管理**换账号登录看菜单变化**（改了采购角色菜单码，但没以 `buyer01` 重登确认侧栏多出「库存预警」）。
-3. **待用户确认**：E 新增的 `GET /org/menus`（只读，30 码 + 中文名）。按 `AGENTS.md` §1.2
+2. **待用户确认**：E 新增的 `GET /org/menus`（只读，30 码 + 中文名）。按 `AGENTS.md` §1.2
    属于"新增接口"，已在报告里报备；若不要，可撤掉并改成前端维护清单。
+
+~~服务器同步~~ **已完成（2026-12-02 01:5x）**：`git archive HEAD` → scp → `~/` 就地解开（`deploy/.env`
+原样保留）；`eaw-api` **与 `eaw-web`** 都重建（原计划只提 api 是漏的，B/C/E 都改了前端）；
+容器启动时 `Running upgrade 0012 -> 0013`，`alembic current` = 0013；smoke 五项全过；
+api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线 · 服务器同步」一节。
 
 ## 已完成（期三 · 3C 生产工单 / 合伙人 / 风险 / 智能体 / 站内消息）
 
@@ -392,4 +394,4 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
 | 已知坑 | `AGENTS.md` §5（环境 **24** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |
-| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检 |
+| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 已同步到期四补丁**：迁移 `0013` 在跑、api 内存 79.85 MiB、向量档 off（服务器不跑本地向量化），6 篇文档状态 `3 未启用` |

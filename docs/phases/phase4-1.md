@@ -18,11 +18,13 @@
       已改成 `env_file: .env`（`EAW_DATABASE_URL` / `EAW_APP_ENV` / `EAW_SECRET_KEY` 仍显式覆盖）
 - [x] 两份 `.env.example` 补全 AI 三组变量与取值说明（**变量值纯 ASCII**，可直接照抄；
       注释保留中文——已实测 compose 与 pydantic 都按 UTF-8 读，不再受 `§5 #1` 的 GBK 限制）
-- [ ] **推到服务器**：`~/eaw` 是 scp 上去的树、**不是 git 仓库**（`git log` 直接报 not a git repository），
-      所以 compose 这次改动要单独传上去再 `docker compose up -d`。
+- [x] **推到服务器**（2026-12-02 完成，与 B~E 的代码一起上线）：`~/eaw` 是 scp 上去的树、
+      **不是 git 仓库**（`git log` 直接报 not a git repository），所以用 `git archive HEAD` 打包传到 `~/`
+      就地解开，`deploy/.env` 不在包里、原样保留。
       已核对服务器 `deploy/.env` 的 13 个键（`EAW_INSECURE_HTTP` / `EAW_LOG_LEVEL` / `EAW_BUSINESS_TIMEZONE` /
       `EAW_EMBED_PROVIDER` / `EAW_RERANK_PROVIDER` 都在），原来 `environment:` 里那些默认值一个不缺
-      → 切成 `env_file` 后服务器行为不变，**等 B/D 改完代码一起重建镜像时再上**，不单独重启一次
+      → 切成 `env_file` 后服务器行为不变（上线后 `GET /settings/runtime` 回的就是 `.env` 里的 off/off）。
+      ⚠️ 原计划只提"重建 api 镜像"是**漏的**：B / C / E 都改了前端，`eaw-web` 必须一起重建
 
 ### B. 检索档位可在页面切换
 
@@ -196,3 +198,31 @@ POST /api/v1/org/depts            -> 200   新建「质检部 · QC」
 ```
 
 > 验证完已 `reset_demo` 复原，上面这些测试数据不在当前库里。
+
+### 上线 · 服务器同步（2026-12-02）
+
+`~/eaw` 不是 git 仓库，照老办法：`git archive HEAD` → scp → 在 `~/` 就地解开（`deploy/.env` 不在包里，
+原样保留）；两个镜像本地 `docker compose build` → `docker save` → scp → `docker load` →
+`docker compose up -d`。动之前先 `pg_dump` 备了一份（29 KB）。
+
+| 项 | 结果 |
+|---|---|
+| 容器 | `eaw-db` / `eaw-api` / `eaw-web` 三 healthy（db 没重建） |
+| 迁移 | 容器启动日志 `Running upgrade 0012 -> 0013`；`alembic current` = **0013 (head)** |
+| 结构 | `ck_kb_document_vector_status_valid => CHECK (vector_status = ANY (ARRAY[0,1,2,3]))`；`sys_config.is_secret boolean default false` |
+| 数据 | 6 篇 / 42 块 / 4 账号都在（**没跑 `reset_demo`**，那会清库） |
+| smoke | `bash deploy/smoke.sh` 五项全过：首页 200 / nginx healthz 200 / api healthz 200 / 登录 200 / 未登录 401 |
+| 内存 | api **79.85 MiB**（期四实测 ≈97 MiB，新镜像反而轻一点）、web 4.25、db 37.82 |
+| 新接口 | `GET /org/menus` 回 30 条（首条 `workbench:todo` 待办中心）；`GET /settings/runtime` 回 `embed`/`rerank` 两档 + `vector` 统计 |
+| 前端包 | `dist/assets` 92 个文件里搜得到 `org/menus`（角色页）、`检索档位`（设置页）、`全部重灌向量`（文档页） |
+
+上线前服务器那 6 篇是 `vector_status=2`（页面显示「向量化失败」，因为它们入库时还没有第 4 档），
+看着像出了故障。在容器里跑了一遍 `python scripts/kb_reseed.py`（`off` 档不调模型，几秒完）：
+6 篇全变 **`3 未启用`**，错误文本改成「未启用向量化：向量档是 off（EAW_EMBED_PROVIDER=off）」，
+统计从 `failed=6` 变成 `unavailable=6`。**这是数据状态对齐，不是改了判定规则**——`3` 本来就是
+"入库时就没启用"，只是这 6 篇入库时还没有这一档。
+
+顺手修掉一个**只有服务器上才看得见**的显示问题：向量统计那行原来只列「已向量化 / 过期 / 失败 / 待处理」，
+`off` 档下四个数全是 0，读起来像"6 篇什么状态都不是"。补上 `· 未启用 N`（`Configs.vue`，
+`unavailable > 0` 才显示），见 `f-deployed-runtime-stats.png`：`共 6 篇 · 已向量化 0 · 过期 0 · 失败 0 ·
+待处理 0 · 未启用 6`。dev 库里 `done=6`，所以这个空档在本地一直没露头（同 `AGENTS.md` §6 #5）。
