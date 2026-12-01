@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四 4A / 4B / 4C-1 / 4C-2 / 4D 全部完成）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 **`phase4-1.md` 期四补丁，已开题未开工**；`phase4.md` 已收官封口）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -109,6 +109,8 @@
 | 20 | 部署后浏览器点登录"没反应"：后端日志 200，前端停在登录页 | 两个坑叠一起：① nginx 用 `proxy_set_header Host $host` 会**丢掉端口**，后端 CSRF 同源校验拿它拼 `http://ip:port` 跟浏览器 `Origin` 比 → 所有写请求 403「请求来源不被允许」；改用 `$http_host`。② `index.html` 被浏览器缓存 → 去请求上一版已删除的 chunk（空白页 + 控制台 404）；`location /` 必须 `Cache-Control: no-cache`，`/assets/` 才长缓存 |
 | 21 | `uv sync` 之后本地知识库问答全挂（`numpy ... found=None`、torch 没了） | `uv sync` **不带 `--extra embed`** 会把 sentence-transformers / torch / transformers 卸掉，还会把 numpy 换成不匹配的版本。改完依赖固定跑 `uv sync --extra embed`；真坏了 `uv pip install --reinstall numpy`。另外 `uv sync` 会被**正在运行的后端**锁住 numpy.dll，先停后端再同步 |
 | 22 | `pnpm audit` 报 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` | npmmirror **没有** audit 端点。审计必须指定官方源：`pnpm audit --prod --registry https://registry.npmjs.org`（只影响这一次调用，不改全局配置） |
+| 23 | 往 `deploy/.env` 里填了新变量，容器里 `env` 却看不到 | compose 的 `environment:` 是**白名单**：没列出来的变量不会进容器，**也不报错**。4D 之前 api 只转发了 4 个变量，`EAW_EMBED_BASE_URL` / `EAW_RERANK_*` 一直是"填了没生效"。修法：api 服务加 `env_file: .env`，只把需要覆盖的（如 `EAW_DATABASE_URL` 指向 `db`）留在 `environment:` |
+| 24 | 在页面/配置里把 provider 切了，行为没变，重启后又好了 | `get_embedder` / `get_reranker` 都是 `@lru_cache`。改配置后必须 `cache_clear()`，否则进程里跑的仍是启动那一刻的实例（与 §5 #14 "uvicorn 没开 --reload" 是同一类问题） |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

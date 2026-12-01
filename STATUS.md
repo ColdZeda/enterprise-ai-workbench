@@ -37,6 +37,8 @@
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
 - `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 / 4D 全部完成**（证据各一节），**门槛 7/7 全勾**
+- `docs/phases/phase4-1.md`：**期四补丁开题（未开工）**——检索档位可切 / 密钥页 / 旧向量处置 / 组织管理，
+  决策见 `plan-changes.md` **D-025 ~ D-030**
 - ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **319 passed**
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
@@ -105,7 +107,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 ## 下一步
 
 **期一到期四全部完成**（期四 2026-12-02 收官：加固 + 三容器 + 2C2G 实测 + README）。
-只剩**期五 · 展示包**。
+现在做**期四补丁（phase4-1）**，之后才是期五展示包。
 
 1. ~~期三全部~~ ✅（2026-12-01 3C 收尾）
 2. ~~期四 4A · 基础配置与审计~~ ✅（2026-12-01）
@@ -114,8 +116,15 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 5. ~~期四 4C-2 · 消息中心 + 批量导入导出~~ ✅（2026-12-02）
 6. ~~期四 4D · 加固~~ ✅（2026-12-02：附件护栏 7 条用例、依赖 9→3、E2E 一条链、迁移演练 38→0→38）
 7. ~~期四 · 交付~~ ✅（2026-12-02：三容器 <http://120.24.67.82:8080>，冷启动 18 s / 内存 ≈97 MiB，README 重写）
-8. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
-   90 秒演示脚本、录屏；验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
+8. **期四补丁（进行中）**——`docs/phases/phase4-1.md`，五块按依赖排序：
+   A 配置落点（两份 `.env` + compose `env_file`，顺手修"变量不进容器"的静默坑）→
+   B 检索档位页面可切（`sys_config` 覆盖 `.env` + 能力检测 + 本地不可用自动退云端 + 清 `lru_cache`）→
+   C 旧向量处置（指纹过滤 + 全部重灌 + `vector_status` 第 4 档"未启用"，迁移 `0013`）→
+   D 密钥页（三组 base_url/key/model，**加密存库**、write-only 掩码、连通性测试三条限制、
+   `reset_demo` 保留密钥行）→ E 组织管理三页（仅超管，复用三个菜单码）
+9. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+   90 秒演示脚本、录屏（**用 dev 环境录**，本地 local 向量化可用）；最后再拼 GitHub Pages 展示页；
+   验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。

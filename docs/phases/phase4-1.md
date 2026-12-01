@@ -1,0 +1,84 @@
+# 期四补丁（phase4-1）：检索档位可切 · 密钥可管 · 组织管理
+
+> 2026-12-02 开题。期四已收官（4A / 4B / 4C / 4D 全部完成、已部署），这一段是**演示前补的三块**：
+> 一、模型密钥与检索档位能自己管；二、切档后旧向量的处置；三、组织管理页面（与参照项目对齐）。
+>
+> 单开一小期的理由：它不是"期四漏做的验收项"，而是一次**对既有决定的显式反转**
+> （4A 当时写的是"不做页面改 provider/密钥"），需要留独立的决策记录与门槛，见 `plan-changes.md` D-025。
+
+## 范围（五块，按依赖排序）
+
+### A. 配置落点（先做，其余都依赖它）
+
+- [ ] **两份 `.env` 不拆**：`backend/.env`（本地 dev，pydantic 读）与 `deploy/.env`（服务器，compose 读）；
+      模型 key 与向量 key 都写在同一份里
+- [ ] **修一个静默坑**：`docker-compose.yml` 的 api 现在只显式转发 4 个变量
+      （`EAW_EMBED_PROVIDER` / `EAW_RERANK_PROVIDER` / `EAW_LLM_*`），
+      `EAW_EMBED_BASE_URL` / `EAW_EMBED_API_KEY` / `EAW_RERANK_*` **根本不进容器且不报错**；
+      改成 `env_file: .env`（`EAW_DATABASE_URL` 仍显式覆盖，要指向 `db`）
+- [ ] 两份 `.env.example` 补全 AI 三组变量与取值说明（纯 ASCII，diff 可直接照抄）
+
+### B. 检索档位可在页面切换
+
+- [ ] `sys_config` 新增三条业务参数：`kb.embed_provider` / `kb.rerank_provider` / `kb.provider_fallback`
+      （空 = 不覆盖，用 `.env` 的默认值）；**页面设置覆盖 `.env`**
+- [ ] 唯一解析点 `app/kb/providers.py`：`页面设置 → .env → 能力检测 → 降级`，
+      返回 `(kind, source, reason)`，页面显示"当前生效 + 来源"
+- [ ] 能力检测**不发外部请求**：local 看依赖是否可导入（`sentence_transformers` / `torch`），
+      remote 看 `BASE_URL` + `API_KEY` 是否齐
+- [ ] 降级规则：选到 local 但本机不可用 → 若 `fallback` 开则退 remote，remote 也没就绪则 off，
+      **把"为什么降"写到页面上**
+- [ ] 切档后必须清 provider 缓存（`get_embedder.cache_clear()` / `get_reranker.cache_clear()`），
+      否则"改了不生效、要重启"（`AGENTS.md` §5 #23）
+- [ ] `GET /settings/runtime` 扩字段：两组各 `choice / effective / source / available / ready_reason`，
+      加向量统计 `done / stale / failed / unavailable / total`
+- [ ] `PUT /settings/kb-providers`：`system:config` + 超管；写审计 detail（"向量档 local→remote"）；清缓存
+
+### C. 切档后的旧向量：暂停参与 + 可重灌
+
+- [ ] 检索按 **fingerprint 过滤**：只取 `kb_chunk.embedding_model` 与当前指纹一致的块
+      （否则新旧向量语义空间混用，结果变差还不报错）
+- [ ] `kb_document.vector_status` 新增第 4 档 **`3 = 未启用`**（CHECK 改 `IN (0,1,2,3)`，迁移 `0013`）；
+      ⚠️ 切到 `off` **不把历史 `1 完成` 改成 3**——旧向量还在，切回来同模型可复用；
+      `3` 只给"从未向量化过"的文档
+- [ ] 页面提示："有 N 篇文档的向量与当前档位不一致，已暂停参与检索"
+- [ ] 「**全部重灌向量**」按钮 + `ElMessageBox` 二次确认（写清篇数、每篇耗时、期间检索不到）；
+      同步执行，**>20 篇提示分批**
+- [ ] 单篇重灌时状态列显示"重灌中"（即 `vector_status=0` 的可读化）
+
+### D. 模型 / 向量 / 精排密钥可在页面维护
+
+- [ ] 三组各一份：`base_url` / `api_key` / `model`（对话、向量、精排），向量维度 `EAW_EMBED_DIM` **只读**
+- [ ] **加密存库**：`EAW_SECRET_KEY` 经 HKDF 派生 → Fernet 加密；`sys_config` 加一列 `is_secret`（迁移 `0013` 同一条）
+- [ ] **写-only + 掩码**：页面只回显 `sk-****abcd` 与"已配置 / 未配置"；密钥留空提交 = 保持原值
+- [ ] 只有 `system:config` + 超管能改；审计只记"更新了 embed_api_key"，不记值
+- [ ] **连通性测试**接口：用填的 `base_url + key + model` 发一次最小请求
+      （对话 1 token / 向量 1 段短文本 / 精排 2 条候选），三条限制：
+      只允许 `http(s)`、超时 5 秒且不跟随重定向、拒绝 `169.254.0.0/16`（云元数据）。
+      `localhost` 与内网地址**放行**（dev 要连本机 ollama / 内网 vLLM），dev 与 prod 同一套规则
+- [ ] `reset_demo` **保留 `is_secret=true` 的行**（否则每次灌种子 key 都没了）
+- [ ] 新增依赖 `cryptography`；换 `EAW_SECRET_KEY` 后旧密文解不开，页面显示"需要重新填写"
+
+### E. 组织管理（与参照项目对齐）
+
+- [ ] `views/Org/Users.vue`：员工列表（姓名 / 账号 / 部门 / 角色 / 数据范围 / 状态）+ 新建 / 编辑 +
+      重置口令（**管理员输入新口令**，不生成随机回显）+ 启停用 + "是否合伙人"**只读标签**
+- [ ] `views/Org/Depts.vue`、`views/Org/Roles.vue`：部门列表、角色列表（勾菜单码 + 数据范围）
+- [ ] 三条路由挂「设置」下；复用已有 `system:dept` / `system:role` / `system:user` 三个码，
+      **不加表、不加码**
+- [ ] 接口层再加一道 `is_super`：改角色/部门（= 提权）只有超管能做，不依赖"菜单码恰好只有超管有"
+
+## 门槛
+
+- [ ] 切档真跑一遍：`off → remote`、`remote → local`（dev）、`local 不可用 → 自动退 remote`，
+      每种都留下"当前生效 + 来源 + 降级原因"的截图
+- [ ] 切档后旧向量**真的不参与检索**（用例断言），重灌后恢复
+- [ ] 密钥：加密入库（库里看不到明文）、页面只回显尾号、留空不覆盖、审计不含值
+- [ ] 连通性测试：正常端点 200；`file://`、超时、`169.254.169.254` 三种被拒
+- [ ] 组织管理三页真机点过：建人、改角色、重置口令、停用、勾菜单码生效（换账号登录看菜单变化）
+- [ ] 门禁六条全绿（`ruff check .` / `format` / `mypy` / `pytest` / `pnpm ts:check` / `pnpm build`）
+- [ ] CI 双 job 绿；文档与 STATUS 同步
+
+## 证据
+
+（完成后追加）
