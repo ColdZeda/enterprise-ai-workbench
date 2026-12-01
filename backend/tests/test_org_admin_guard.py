@@ -22,9 +22,7 @@ ORG_CODES = ("system:dept", "system:role", "system:user")
 async def _grant_org_menus(username: str) -> None:
     """给一个非超管账号加上组织管理三个码（模拟"菜单码有、但不是超管"）。"""
     async with session_scope() as session:
-        user = (
-            await session.execute(select(User).where(User.username == username))
-        ).scalar_one()
+        user = (await session.execute(select(User).where(User.username == username))).scalar_one()
         role_ids = [int(part) for part in user.role_ids.split(",") if part.strip()]
         roles = (await session.execute(select(Role).where(Role.id.in_(role_ids)))).scalars().all()
         for role in roles:
