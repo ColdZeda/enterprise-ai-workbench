@@ -59,9 +59,13 @@ CATEGORY_LABELS: Final[dict[str, str]] = {
 }
 
 # ---- 向量化状态 ----
+# 0 待向量化（含"正在重灌"）/ 1 完成 / 2 失败 / 3 未启用（当前档位是 off，从没算过）
+# 3 只在**入库时就没启用**的情况下写入；切档**不回改**历史 1，
+# 因为旧向量还在，切回同一模型可以直接复用（D-028）。
 VECTOR_PENDING: Final = 0
 VECTOR_DONE: Final = 1
 VECTOR_FAILED: Final = 2
+VECTOR_DISABLED: Final = 3
 
 # ---- 文档可见范围（文档没有"本人"这一档，和业务表的 3/2/1 不是一套）----
 PERM_ALL: Final = "all"
@@ -78,7 +82,7 @@ class KbDocument(Base, TimestampMixin, EnterpriseScopedMixin):
         CheckConstraint(
             "category IN ('policy', 'flow', 'master', 'manual', 'other')", name="category_valid"
         ),
-        CheckConstraint("vector_status IN (0, 1, 2)", name="vector_status_valid"),
+        CheckConstraint("vector_status IN (0, 1, 2, 3)", name="vector_status_valid"),
         CheckConstraint("perm_scope IN ('all', 'dept', 'role')", name="perm_scope_valid"),
         CheckConstraint("version >= 1", name="version_positive"),
         Index("ix_kb_document_ent_status", "enterprise_id", "vector_status"),
@@ -99,7 +103,7 @@ class KbDocument(Base, TimestampMixin, EnterpriseScopedMixin):
     content_hash: Mapped[str] = mapped_column(
         String(64), nullable=False, server_default=sa_text("''")
     )
-    # 0 待向量化 / 1 完成 / 2 失败；失败原因存 vector_error，前端直接显示
+    # 0 待向量化（含"正在重灌"）/ 1 完成 / 2 失败 / 3 未启用；失败原因存 vector_error，前端直接显示
     vector_status: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, server_default=sa_text("0")
     )

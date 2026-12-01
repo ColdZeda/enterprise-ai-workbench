@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 328 passed，约 5 分钟
+   uv run pytest                                  # 全量 334 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -37,11 +37,11 @@
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
 - `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 / 4D 全部完成**（证据各一节），**门槛 7/7 全勾**
-- `docs/phases/phase4-1.md`：**期四补丁进行中**——**A 配置落点 + B 检索档位可切已落地**
+- `docs/phases/phase4-1.md`：**期四补丁进行中**——**A 配置落点 + B 检索档位可切 + C 旧向量处置已落地**
   （compose 改 `env_file: .env`；两份 `.env.example` 补全 AI 三组；`app/kb/providers.py` 做唯一解析点，
-  页面可切档并显示"生效 + 来源 + 降级原因"）；C 旧向量 / D 密钥页 / E 组织管理**未开工**，
-  决策见 `plan-changes.md` **D-025 ~ D-031**
-- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **328 passed**（期四补丁 B 加 9 条）
+  页面可切档并显示"生效 + 来源 + 降级原因"；`vector_status` 加第 4 档「未启用」+ 迁移 `0013` +
+  「全部重灌向量」）；D 密钥页 / E 组织管理**未开工**，决策见 `plan-changes.md` **D-025 ~ D-032**
+- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **334 passed**（期四补丁 B 加 9 条、C 加 6 条）
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
@@ -87,7 +87,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 - **期四 4C-2 · 消息中心与批量导入导出**：消息中心整页（未读/全部、点开即已读、跳关联单据；
   **不挂菜单码**，见 D-021.4）+ `/io` 三组接口（模板 / 导入 / 导出，客户 + 物料两个模板，
   CSV 带 BOM、GBK 回退、公式注入转义、整批全有或全无）+ 两个业务页上的共用组件
-- **24 → 38 张业务表、30 个菜单码、328 个测试全绿**，ruff / mypy strict（123 文件）干净；
+- **24 → 38 张业务表、30 个菜单码、334 个测试全绿**，ruff / mypy strict（123 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
@@ -123,7 +123,9 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
    现在真进容器了；两份 `.env.example` 补全对话 / 向量 / 精排三组）→
    ~~B 检索档位页面可切~~ ✅（2026-12-02：`app/kb/providers.py` 唯一解析点，页面设置覆盖 `.env`、
    能力检测不发请求、本地不可用按开关退云端/退 off 并写明原因；切档清三处缓存；9 条用例）→
-   C 旧向量处置（指纹过滤 + 全部重灌 + `vector_status` 第 4 档"未启用"，迁移 `0013`）→
+   ~~C 旧向量处置~~ ✅（2026-12-02：迁移 `0013` 给 `vector_status` 加第 4 档「未启用」、
+   顺手带 `sys_config.is_secret`；检索按指纹过滤有用例钉住；「全部重灌向量」同步执行、
+   off 时直接 400、上限 50 篇；6 条用例）→
    D 密钥页（三组 base_url/key/model，**加密存库**、write-only 掩码、连通性测试三条限制、
    `reset_demo` 保留密钥行）→ E 组织管理三页（仅超管，复用三个菜单码）
 9. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
@@ -354,7 +356,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**328 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**334 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 已知坑 | `AGENTS.md` §5（环境 **24** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |

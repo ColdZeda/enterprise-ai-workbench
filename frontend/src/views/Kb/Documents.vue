@@ -8,6 +8,7 @@ import {
   ElFormItem,
   ElInput,
   ElMessage,
+  ElMessageBox,
   ElOption,
   ElPagination,
   ElSelect,
@@ -24,6 +25,7 @@ import {
   kbDocumentDetailApi,
   listKbDocumentsApi,
   listKbVersionsApi,
+  reembedAllKbApi,
   reindexKbDocumentApi,
   restoreKbVersionApi,
   uploadKbDocumentApi
@@ -31,6 +33,8 @@ import {
 import type { KbDocumentDetail, KbDocumentInfo, KbVersionInfo } from '@/api/kb'
 
 const loading = ref(false)
+/** 全部重灌是同步接口：跑的时候把整页按钮置灰，避免连点两次 */
+const reembedding = ref(false)
 const rows = ref<KbDocumentInfo[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -130,8 +134,50 @@ async function reindex(row: KbDocumentInfo) {
   const res = await reindexKbDocumentApi(row.id)
   const payload = res.data as { reindexed?: boolean } | null
   if (payload?.reindexed) ElMessage.success('已重新向量化')
-  else ElMessage.warning('未能向量化，请检查向量模型是否可用')
+  else ElMessage.warning('未能向量化，请看状态列的原因（多半是向量档没开）')
   await loadList()
+}
+
+/**
+ * 全部重灌：**同步接口**，跑完才返回。
+ * 确认框必须写清三件事——多少篇、大概多久、期间检索不到，否则用户点完只会觉得卡住了。
+ */
+async function reembedAll() {
+  const hint =
+    total.value > 20
+      ? `当前共 ${total.value} 篇，超过 20 篇建议按分类分批重灌（一次请求要跑完，太久会被网关断开）`
+      : `当前共 ${total.value} 篇`
+  try {
+    await ElMessageBox.confirm(
+      `${hint}。重灌逐篇串行执行，本机实测 6 篇约 30 秒（每篇几秒）；期间这些文档的旧向量不再参与检索（新旧向量不混用）。现在开始？`,
+      '全部重灌向量',
+      { type: 'warning', confirmButtonText: '开始重灌', cancelButtonText: '先不重灌' }
+    )
+  } catch {
+    return
+  }
+
+  reembedding.value = true
+  try {
+    const res = await reembedAllKbApi()
+    const result = res.data
+    if (!result) return
+    const seconds = (result.elapsed_ms / 1000).toFixed(1)
+    if (result.disabled) {
+      ElMessage.warning(
+        `${result.disabled} 篇未启用向量（档位是 off），已完成的 ${result.done} 篇没动；用时 ${seconds}s`
+      )
+    } else if (result.failed) {
+      ElMessage.warning(
+        `已重灌 ${result.done} 篇，${result.failed} 篇失败（原因看状态列）；用时 ${seconds}s`
+      )
+    } else {
+      ElMessage.success(`${result.done} 篇已全部重灌完成，用时 ${seconds}s`)
+    }
+    await loadList()
+  } finally {
+    reembedding.value = false
+  }
 }
 
 const hasRows = computed(() => rows.value.length > 0)
@@ -153,7 +199,12 @@ onMounted(loadList)
     <el-card shadow="never">
       <div class="toolbar">
         <div class="title">知识库文档</div>
-        <el-button type="primary" @click="uploadVisible = true">上传文档</el-button>
+        <el-button :loading="reembedding" :disabled="reembedding" @click="reembedAll">
+          全部重灌向量
+        </el-button>
+        <el-button type="primary" :disabled="reembedding" @click="uploadVisible = true">
+          上传文档
+        </el-button>
       </div>
 
       <el-table v-loading="loading" :data="rows" empty-text="还没有文档，先上传一份">
@@ -163,11 +214,12 @@ onMounted(loadList)
           <template #default="{ row }">v{{ row.version }}</template>
         </el-table-column>
         <el-table-column prop="chunk_count" label="切片" width="80" />
-        <el-table-column label="状态" width="120">
+        <el-table-column label="状态" width="160">
           <template #default="{ row }">
             <el-tag :type="statusType(row.vector_status)" size="small">
               {{ KB_VECTOR_STATUS_LABEL[row.vector_status] ?? row.vector_status }}
             </el-tag>
+            <div v-if="row.vector_error" class="vec-error">{{ row.vector_error }}</div>
           </template>
         </el-table-column>
         <el-table-column prop="source_name" label="文件" min-width="160" />
@@ -269,13 +321,20 @@ onMounted(loadList)
 }
 .toolbar {
   display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
   margin-bottom: 12px;
 }
 .title {
+  margin-right: auto;
   font-size: 16px;
   font-weight: 600;
+}
+.vec-error {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #909399;
 }
 .pager {
   margin-top: 12px;

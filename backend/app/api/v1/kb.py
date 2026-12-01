@@ -32,7 +32,7 @@ from app.schemas.kb import (
     VersionOut,
 )
 from app.services import kb_history
-from app.services.kb import embed_document, ingest_document, restore_version
+from app.services.kb import embed_document, ingest_document, reembed_all, restore_version
 
 router = APIRouter()
 
@@ -193,6 +193,23 @@ async def reindex_document(
     ok_flag = await embed_document(document_id)
     await session.refresh(document)
     return ok({"reindexed": ok_flag, "document": DocumentOut.model_validate(document).model_dump()})
+
+
+@router.post(
+    "/documents/reembed-all",
+    response_model=ApiEnvelope,
+    summary="全部重灌向量（切档之后用）",
+)
+async def reembed_all_documents(principal: DocAccess) -> ApiEnvelope:
+    """把所有当前版本文档重灌一遍。**同步执行**：跑完才返回，期间检索不到新语义。
+
+    前端必须先弹二次确认（写清篇数、每篇耗时、期间检索结果会缺）——这个接口本身
+    不做确认，它只负责"你说重灌就重灌"。
+    """
+    began = time.perf_counter()
+    summary = await reembed_all()
+    summary["elapsed_ms"] = int((time.perf_counter() - began) * 1000)
+    return ok(summary)
 
 
 @router.post("/ask", response_model=ApiEnvelope, summary="知识库问答")

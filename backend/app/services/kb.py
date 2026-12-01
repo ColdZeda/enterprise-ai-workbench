@@ -9,21 +9,25 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from hashlib import sha256
+from typing import Final
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import session_scope
+from app.core.errors import BadRequestError
 from app.core.logging import get_logger
 from app.core.principal import Principal
 from app.kb.chunking import build_chunks, document_title
 from app.kb.embedding import get_embedder, provider_fingerprint
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.parsing import Block, parse_document, suffix_of
+from app.kb.providers import KIND_OFF
 from app.kb.providers import resolve as resolve_providers
 from app.models.kb import (
     PERM_ALL,
+    VECTOR_DISABLED,
     VECTOR_DONE,
     VECTOR_FAILED,
     VECTOR_PENDING,
@@ -33,6 +37,9 @@ from app.models.kb import (
 from app.schemas.settings import VectorStatsOut
 
 logger = get_logger(__name__)
+
+# 一次「全部重灌」最多多少篇。超了报人话让用户分批，别让网关超时把问题变成"功能坏了"。
+REEMBED_MAX_DOCUMENTS: Final = 50
 
 
 def _full_text(blocks: list[Block]) -> str:
@@ -118,13 +125,22 @@ async def create_document(
     return document, True
 
 
-async def _mark_failed(document_id: int, reason: str) -> None:
+async def _set_status(document_id: int, status: int, reason: str | None = None) -> None:
     async with session_scope() as session:
         document = await session.get(KbDocument, document_id)
         if document is None:
             return
-        document.vector_status = VECTOR_FAILED
-        document.vector_error = reason[:255]
+        document.vector_status = status
+        document.vector_error = reason[:255] if reason else None
+
+
+async def _mark_failed(document_id: int, reason: str) -> None:
+    await _set_status(document_id, VECTOR_FAILED, reason)
+
+
+async def _mark_disabled(document_id: int, reason: str) -> None:
+    """`3 = 未启用`：档位是 off（或降级到了 off），**不是**算失败（D-028）。"""
+    await _set_status(document_id, VECTOR_DISABLED, reason)
 
 
 async def embed_document(document_id: int) -> bool:
@@ -132,6 +148,9 @@ async def embed_document(document_id: int) -> bool:
 
     向量化失败**不抛异常**：文档还在，`vector_status=2` + 原因写清楚，
     用户重试或换 provider 后可以重灌。一份传错的文档不该让整批上传失败。
+
+    三档状态要分清：`0` 正在算（也用于"重灌中"）/ `2` 算失败 / `3` 压根没启用。
+    把"没启用"混进"失败"（4D 就是这么干的）会让服务器上一片虚假的红色失败。
     """
     settings = get_settings()
 
@@ -158,8 +177,25 @@ async def embed_document(document_id: int) -> bool:
     if embedder is None:
         # 把"为什么没启用"原文写进状态，页面照实显示（off / 降级 / 缺依赖 各不一样）
         reason = effective.embed.ready_reason or "向量档是 off（EAW_EMBED_PROVIDER=off）"
-        await _mark_failed(document_id, f"未启用向量化：{reason}")
+        async with session_scope() as session:
+            existing = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(KbChunk)
+                        .where(KbChunk.doc_id == document_id, KbChunk.embedding.is_not(None))
+                    )
+                ).scalar_one()
+            )
+        if existing:
+            # 旧向量还在：**不改状态**。标成"未启用"会把"切回同一档就能复用"这条信息抹掉
+            logger.info("向量档未启用，保留旧向量不重算", extra={"doc_id": document_id})
+            return False
+        await _mark_disabled(document_id, f"未启用向量化：{reason}")
         return False
+
+    # 标记"正在算"：重灌时页面状态列能立刻变成「重灌中」，进程中途挂掉也留得下痕迹
+    await _set_status(document_id, VECTOR_PENDING)
 
     chunk_ids = [row[0] for row in rows]
     texts = [row[1] for row in rows]
@@ -249,6 +285,70 @@ async def vector_stats(session: AsyncSession, expected: str | None) -> VectorSta
         pending=pending,
         unavailable=unavailable,
     )
+
+
+async def reembed_all(*, limit: int = REEMBED_MAX_DOCUMENTS) -> dict[str, int]:
+    """把所有**当前版本**文档重灌一遍向量。
+
+    同步、逐篇（每篇 `embed_document` 自己开事务、自己算）——不排队、不建任务表：
+    这套演示机的语料是个位数篇，排队反而多一套要解释的状态机。
+
+    上限存在的理由：一次请求要跑完所有文档，几十篇 × 每篇几秒会把网关超时读成"功能坏了"。
+    超了直接报人话，让用户分批（前端确认框里也写了这一条）。
+
+    **档位是 off 时直接拒绝**：那种情况下逐篇跑只会把状态改成"未启用"，用户会以为重灌成功了。
+    """
+    async with session_scope() as session:
+        effective = await resolve_providers(session, get_settings())
+    if effective.embed.effective == KIND_OFF:
+        raise BadRequestError(
+            "当前向量档是 off"
+            f"（{effective.embed.ready_reason or '未启用'}），重灌不会有结果；"
+            "先到「设置 → 检索档位」切到 local 或 remote"
+        )
+
+    async with session_scope() as session:
+        ids = list(
+            (
+                await session.execute(
+                    select(KbDocument.id)
+                    .where(KbDocument.is_current.is_(True))
+                    .order_by(KbDocument.id)
+                    .limit(limit + 1)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    if len(ids) > limit:
+        raise BadRequestError(
+            f"当前版本文档超过 {limit} 篇，一次重灌跑不完（网关会超时）；请先按分类分批重灌"
+        )
+
+    for document_id in ids:
+        await embed_document(document_id)
+
+    # 结果按**最终状态**统计：`未启用` 与 `失败` 必须分开报，否则服务器上又变成一片红
+    counts: dict[int, int] = {}
+    if ids:
+        async with session_scope() as session:
+            rows = (
+                await session.execute(
+                    select(KbDocument.vector_status, func.count())
+                    .where(KbDocument.id.in_(ids))
+                    .group_by(KbDocument.vector_status)
+                )
+            ).all()
+        counts = {int(status): int(count) for status, count in rows}
+
+    return {
+        "total": len(ids),
+        "done": counts.get(VECTOR_DONE, 0),
+        "failed": counts.get(VECTOR_FAILED, 0),
+        "disabled": counts.get(VECTOR_DISABLED, 0),
+        "pending": counts.get(VECTOR_PENDING, 0),
+    }
 
 
 async def ingest_document(

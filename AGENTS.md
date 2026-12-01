@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 **`phase4-1.md` 期四补丁：A 配置落点 + B 检索档位可切已完成，C/D/E 未开工**；`phase4.md` 已收官封口）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 **`phase4-1.md` 期四补丁：A 配置落点 + B 检索档位可切 + C 旧向量处置已完成，D 密钥页 / E 组织管理未开工**；`phase4.md` 已收官封口）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（328 passed，约 5 分钟；`-m "not db"` 不连库。知识库 87 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（334 passed，约 5 分钟；`-m "not db"` 不连库。知识库相关 104 个用例既不连库也不要真模型） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
@@ -104,7 +104,7 @@
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 | 16 | 前端列表页整页空白，后端日志里却是别的接口 422 | **所有列表接口的 `page_size` 上限都是 100**（`Query(ge=1, le=100)`），前端传 200 直接 422。更坑的是它会把 `onMounted` 里 `await loadXxx()` 打断，**主列表跟着不加载**。做法：`page_size` 一律 ≤100；`onMounted` 里多个请求用 `Promise.allSettled`，别让次要下拉拖死主内容 |
 | 17 | 查 CI 状态，`/actions/runs` 列表与 `/commits/{sha}/check-runs` 报 `in_progress`，其实早就绿了（或反过来） | 这两个端点会命中缓存，**别用它们下结论**。定论要看 `/actions/runs/{run_id}`（单个运行）或 `/actions/runs/{run_id}/jobs`（含每 job 的 `started_at`/`completed_at`）。4A/4B/4C 三次都遇到同一个假 `in_progress`，白等过两轮 |
-| 18 | 想在浏览器里点「导入」传个 CSV 验证界面，怎么都传不进去 | **浏览器工具驱动不了 OS 原生选文件框**：`input[type=file]` 是隐藏元素，Playwright 的 `fill` 直接报 `element is not visible`；点拖拽区只会弹系统对话框，工具无从应答。能截的只有"弹窗打开 + 规则说明"；接口行为改用 `backend/.scratch/io_probe.py` 打同一接口验证，并在证据表里**写明哪一项没截到**，不伪造成功（4C-2 就是这么记的） |
+| 18 | 想在浏览器里点「导入」传个 CSV 验证界面，怎么都传不进去 | **浏览器工具驱动不了 OS 原生选文件框**：`input[type=file]` 是隐藏元素，Playwright 的 `fill` 直接报 `element is not visible`；点拖拽区只会弹系统对话框，工具无从应答。能截的只有"弹窗打开 + 规则说明"；接口行为改用 `backend/.scratch/io_probe.py` 打同一接口验证，并在证据表里**写明哪一项没截到**，不伪造成功（4C-2 就是这么记的）。**另外**：`ElMessage` 的 toast 只活 3 秒，**一次工具调用往返就耗光了**，截图几乎永远抓不到——要看提示文案就在点之前装一个 `MutationObserver` 记 DOM 文本，把原文抄进证据表（期四补丁 C 就是这么做的） |
 | 19 | E2E 里 `click` 一直超时，可按钮明明在屏幕上 | 两种"看不见"：① 表格 `fixed="right"` 列会渲染两份，role 查询先命中**隐藏副本**；② 抽屉/弹窗打开时其余区域带 `aria-hidden`，`getByRole` 按可访问性树过滤。做法：一律 `locator('button:visible', { hasText: ... })`。**另外**提交/审批/收货都先弹 `ElMessageBox` 确认框，不点它操作根本没发出去、界面还不报错 |
 | 20 | 部署后浏览器点登录"没反应"：后端日志 200，前端停在登录页 | 两个坑叠一起：① nginx 用 `proxy_set_header Host $host` 会**丢掉端口**，后端 CSRF 同源校验拿它拼 `http://ip:port` 跟浏览器 `Origin` 比 → 所有写请求 403「请求来源不被允许」；改用 `$http_host`。② `index.html` 被浏览器缓存 → 去请求上一版已删除的 chunk（空白页 + 控制台 404）；`location /` 必须 `Cache-Control: no-cache`，`/assets/` 才长缓存 |
 | 21 | `uv sync` 之后本地知识库问答全挂（`numpy ... found=None`、torch 没了） | `uv sync` **不带 `--extra embed`** 会把 sentence-transformers / torch / transformers 卸掉，还会把 numpy 换成不匹配的版本。改完依赖固定跑 `uv sync --extra embed`；真坏了 `uv pip install --reinstall numpy`。另外 `uv sync` 会被**正在运行的后端**锁住 numpy.dll，先停后端再同步 |
@@ -112,6 +112,7 @@
 | 23 | 往 `deploy/.env` 里填了新变量，容器里 `env` 却看不到 | compose 的 `environment:` 是**白名单**：没列出来的变量不会进容器，**也不报错**。4D 之前 api 只转发了 4 个变量，`EAW_EMBED_BASE_URL` / `EAW_RERANK_*` 一直是"填了没生效"。修法：api 服务加 `env_file: .env`，只把需要覆盖的（如 `EAW_DATABASE_URL` 指向 `db`）留在 `environment:` |
 | 24 | 在页面/配置里把 provider 切了，行为没变，重启后又好了 | `get_embedder` / `get_reranker` 都是 `@lru_cache`。改配置后必须 `cache_clear()`，否则进程里跑的仍是启动那一刻的实例（与 §5 #14 "uvicorn 没开 --reload" 是同一类问题） |
 | 25 | 下拉框明明选了「跟随 .env」，页面上却显示灰色的「请选择」 | **Element Plus 把空字符串 `''` 当成"没选"**，`el-select` 的 `modelValue=''` 就渲染 placeholder，`<el-option value="">` 永远选不上。做法：**UI 里用哨兵值**（如 `env`）表达"不覆盖"，提交时再转回 `''`；`page_value` 这类"原始页面值"要单独回传，别让 `choice`（可能是降级后的值）兼作回显 |
+| 26 | 迁移一跑就报 `constraint "...ck_kb_document_ck_kb_document_..." does not exist` | 模型里定义了命名约定（`ck_%(table_name)s_%(constraint_name)s`）时，`op.drop_constraint` / `op.create_check_constraint` 收到**裸名会再加一次前缀**。做法：改 CHECK 约束一律 `op.f("ck_<表>_<名>")` 包一层；`op.f` 标记"这个名字已经定稿"。改完**立刻跑 `alembic upgrade head` → `downgrade -1` → `upgrade head`** 三遍（期四补丁 C 的 0013 就是这么验的） |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

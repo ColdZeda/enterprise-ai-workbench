@@ -14,6 +14,7 @@ from app.core.principal import Principal
 from app.kb.errors import ProviderUnavailable
 from app.models.kb import (
     EMBEDDING_DIM,
+    VECTOR_DISABLED,
     VECTOR_DONE,
     VECTOR_FAILED,
     VECTOR_PENDING,
@@ -171,7 +172,8 @@ async def test_embed_failure_is_recorded_not_raised(monkeypatch: pytest.MonkeyPa
         assert "超时" in (document.vector_error or "")
 
 
-async def test_provider_off_marks_document_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_provider_off_marks_document_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """档位是 off 时是「未启用」（3），不是「失败」（2）——4D 在服务器上就是把它标成红的。"""
     monkeypatch.setattr("app.services.kb.get_embedder", lambda _settings: None)
 
     async with session_scope() as session:
@@ -191,7 +193,7 @@ async def test_provider_off_marks_document_failed(monkeypatch: pytest.MonkeyPatc
     async with session_scope() as session:
         document = await session.get(KbDocument, document_id)
         assert document is not None
-        assert document.vector_status == VECTOR_FAILED
+        assert document.vector_status == VECTOR_DISABLED
         assert "EAW_EMBED_PROVIDER" in (document.vector_error or "")
 
 

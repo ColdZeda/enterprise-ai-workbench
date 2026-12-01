@@ -60,11 +60,12 @@ export const KB_CATEGORY_OPTIONS = [
   { value: 'other', label: '其他' }
 ]
 
-/** 0 待向量化 / 1 完成 / 2 失败 —— 与后端 kb.py 的常量一致 */
+/** 0 待向量化（含重灌中）/ 1 完成 / 2 失败 / 3 未启用（档位是 off，从没算过）—— 与后端 kb.py 一致 */
 export const KB_VECTOR_STATUS_LABEL: Record<number, string> = {
   0: '待向量化',
   1: '已入库',
-  2: '向量化失败'
+  2: '向量化失败',
+  3: '未启用'
 }
 
 export const KB_DEGRADED_LABEL: Record<string, string> = {
@@ -114,6 +115,21 @@ export const uploadKbDocumentApi = (form: FormData): Promise<IResponse<KbUploadR
 
 export const reindexKbDocumentApi = (id: number): Promise<IResponse<unknown>> => {
   return request.post({ url: `/kb/documents/${id}/reindex` })
+}
+
+/** 全部重灌：同步执行，跑完才返回（切档之后用） */
+export interface KbReembedResult {
+  total: number
+  done: number
+  failed: number
+  /** 3 = 未启用（档位 off），与"失败"分开报 */
+  disabled: number
+  pending: number
+  elapsed_ms: number
+}
+
+export const reembedAllKbApi = (): Promise<IResponse<KbReembedResult>> => {
+  return request.post({ url: '/kb/documents/reembed-all' })
 }
 
 export const listKbVersionsApi = (id: number): Promise<IResponse<KbVersionInfo[]>> => {

@@ -19,6 +19,7 @@ from typing import Final
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Index,
     Integer,
     SmallInteger,
@@ -79,6 +80,11 @@ class SysConfig(Base, EnterpriseScopedMixin, TimestampMixin):
     value_type: Mapped[str] = mapped_column(String(8), nullable=False, default=VALUE_STR)
     group_code: Mapped[str] = mapped_column(String(16), nullable=False, default=GROUP_OTHER)
     remark: Mapped[str | None] = mapped_column(String(255))
+    # 密钥类配置：值以 Fernet 密文存库，接口**只回显尾 4 位**，留空提交 = 不覆盖（D-029）。
+    # 这一列由期四补丁 D（模型密钥页）启用；迁移 0013 先建列，省一次迁移。
+    is_secret: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     # 0 = 种子/系统写入
     updated_by: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default=text("0")
