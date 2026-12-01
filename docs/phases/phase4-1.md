@@ -10,13 +10,14 @@
 
 ### A. 配置落点（先做，其余都依赖它）
 
-- [ ] **两份 `.env` 不拆**：`backend/.env`（本地 dev，pydantic 读）与 `deploy/.env`（服务器，compose 读）；
+- [x] **两份 `.env` 不拆**：`backend/.env`（本地 dev，pydantic 读）与 `deploy/.env`（服务器，compose 读）；
       模型 key 与向量 key 都写在同一份里
-- [ ] **修一个静默坑**：`docker-compose.yml` 的 api 现在只显式转发 4 个变量
+- [x] **修一个静默坑**：`docker-compose.yml` 的 api 原来只显式转发 4 个变量
       （`EAW_EMBED_PROVIDER` / `EAW_RERANK_PROVIDER` / `EAW_LLM_*`），
       `EAW_EMBED_BASE_URL` / `EAW_EMBED_API_KEY` / `EAW_RERANK_*` **根本不进容器且不报错**；
-      改成 `env_file: .env`（`EAW_DATABASE_URL` 仍显式覆盖，要指向 `db`）
-- [ ] 两份 `.env.example` 补全 AI 三组变量与取值说明（纯 ASCII，diff 可直接照抄）
+      已改成 `env_file: .env`（`EAW_DATABASE_URL` / `EAW_APP_ENV` / `EAW_SECRET_KEY` 仍显式覆盖）
+- [x] 两份 `.env.example` 补全 AI 三组变量与取值说明（**变量值纯 ASCII**，可直接照抄；
+      注释保留中文——已实测 compose 与 pydantic 都按 UTF-8 读，不再受 `§5 #1` 的 GBK 限制）
 
 ### B. 检索档位可在页面切换
 

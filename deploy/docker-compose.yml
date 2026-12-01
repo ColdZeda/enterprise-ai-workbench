@@ -12,6 +12,10 @@ name: eaw
 #
 # 端口只绑 127.0.0.1：公网只该看到 web（80）。库和 api 从外面直接连不到，
 # 要连库就用 `ssh -L` 或 `docker compose exec db psql`。
+#
+# `.env` 里的变量**全部**注入 api 容器（api 服务用 `env_file`），
+# 所以模型 / 向量 / 精排的端点与密钥直接写进 `.env` 就生效，不用在这里登记。
+# 改了 `.env` 要重建容器：`docker compose up -d --force-recreate api`。
 
 services:
   db:
@@ -54,21 +58,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # 整个 `.env` 原样注入。compose 的 `environment:` 是**白名单**：没列出的变量
+    # 不会进容器、也不报错——4D 之前 EAW_EMBED_BASE_URL / EAW_RERANK_* 就是这样
+    # "填了没生效"（AGENTS.md §5 #23）。改成 env_file 之后，以后加变量不用再维护清单。
+    env_file:
+      - .env
     environment:
+      # 下面这几条留着：要么必须覆盖 .env，要么需要一个显式的坏值拦截
       EAW_APP_ENV: ${EAW_APP_ENV:-prod}
+      # 库地址只由这里给（.env 里没有它）：容器内必须指向服务名 db，不能是 localhost
       EAW_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-eaw}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-eaw}
+      # 留 `:?` 是为了在启动前报一句人话，而不是让容器起来后某个请求才 500
       EAW_SECRET_KEY: ${EAW_SECRET_KEY:?EAW_SECRET_KEY 未设置：prod 下必须给 32 位以上的随机串}
-      EAW_LOG_LEVEL: ${EAW_LOG_LEVEL:-INFO}
-      EAW_BUSINESS_TIMEZONE: ${EAW_BUSINESS_TIMEZONE:-Asia/Shanghai}
-      # 服务器不跑本地模型：默认 off（关键词检索兜底），配了 key / 端点再改 remote
-      EAW_EMBED_PROVIDER: ${EAW_EMBED_PROVIDER:-off}
-      EAW_RERANK_PROVIDER: ${EAW_RERANK_PROVIDER:-off}
-      # 没有域名与证书的机器**必须**置 true，否则浏览器拒收登录 Cookie；
-      # 上了 HTTPS 就改回 false（那时 Cookie 会带 __Host- 前缀 + Secure）
-      EAW_INSECURE_HTTP: ${EAW_INSECURE_HTTP:-false}
-      EAW_LLM_BASE_URL: ${EAW_LLM_BASE_URL:-}
-      EAW_LLM_API_KEY: ${EAW_LLM_API_KEY:-}
-      EAW_LLM_MODEL: ${EAW_LLM_MODEL:-gpt-4o-mini}
+      # 容器统一 UTC，业务日按时区换算（plan §3.3）
       TZ: UTC
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
