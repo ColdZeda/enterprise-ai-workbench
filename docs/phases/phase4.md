@@ -193,27 +193,49 @@ sales01 导物料: 403 缺少功能权限：md:item
 
 ## 4D · 加固与交付
 
-- [ ] 附件安全收尾（MIME 嗅探、大小限制、访问鉴权、卷备份）
-- [ ] 依赖漏洞扫描（`pip-audit` / `pnpm audit`）
-- [ ] E2E（Playwright）：登录 → 建申请 → 审批 → 收货 → AI 草稿 → 确认
-- [ ] 迁移回滚演练（生产形态）
-- [ ] 三容器 compose（api / pg / web）
-- [ ] **2C2G 实测**：冷启动、上传解析、检索、备份的资源占用（实测数据写进 README，不用镜像大小估算）
-- [ ] `repo/README.md` 重写（含截图、演示地址、架构图）
+- [x] 附件安全：**magic bytes 嗅探**（扩展名不可信）+ docx 压缩炸弹/条目数/压缩比 + pdf 页数上限
+- [x] 依赖扫描：`pip-audit`（后端 1 个包 → 已修）+ `pnpm audit --prod`（9 → 3 条，剩下两条不修）
+- [x] E2E（Playwright）：登录 → 建申请 → 提交 → 审批 → 收货 → 回列表确认已收货（**不进 CI**，见 D-022）
+- [x] 迁移回滚演练：38 张 → `downgrade base` → 0 张 → `upgrade head` → 38 张（本地人工演练，CI 每轮也跑）
+- [x] 三容器 compose（api / db / web）+ `bootstrap.sh` / `smoke.sh` / `bench.sh`
+- [x] **2C2G 实测**：冷启动 18 s、稳态内存 ≈97 MiB、问答 171 ms（详见下表与 `README.md`）
+- [x] `README.md` 重写（定位 / 截图 / 一条命令 / 实测数据 / **已知限制**）
+
+### 4D 证据（2026-12-02）
+
+| 项 | 实测 |
+|---|---|
+| 附件护栏 | 用例 7 条（`tests/test_kb_guard.py`）：PDF 伪装 docx、ZIP 伪装 pdf、二进制伪装 txt、无 `word/document.xml`、10 MB→几十 KB 的压缩炸弹、301 页 pdf 全部被拒；**正常 docx 仍能解析** |
+| 卷备份 | **不适用**：`kb_document` 只存解析后的 `content`，原始文件不落盘，没有文件卷 |
+| 后端依赖 | `pip-audit`：`pytest 8.4.2` 有 PYSEC-2026-1845 → 升 9.2.0（连带 `pytest-asyncio` 1.5.0），319 条用例全绿 |
+| 前端依赖 | `pnpm audit --prod`：9 条（2 high / 5 moderate / 2 low）→ **3 条 moderate**；`vue` 3.5.46、`vue-i18n` 11.4.24 修掉两条 high 与全部 low |
+| 未修的依赖 | `echarts <6.1.0`（跨大版本）、`element-plus ≤2.11.0`（上游无补丁）、`i18next`（未使用）；理由见 D-024 |
+| 迁移演练 | `业务表 38 张；alembic_version=['0012']` → `downgrade base` → `0 张；[]` → `upgrade head` → `38 张；['0012']` |
+| 三容器 | `eaw-db` / `eaw-api` / `eaw-web` 全 healthy；库与 api 只绑 `127.0.0.1`，公网只露 web |
+| 部署自检 | `deploy/smoke.sh` 全绿：静态页 200 / nginx healthz 200 / api healthz 200 / 登录经反代 200 / 未登录 401 |
+| 2C2G 实测 | 机器 **2 vCPU / 1.575 GiB / 40 GB**（不是整数 2G，比验收线更紧）：冷启动 **18 s**；稳态 api 69 MiB + db 25 MiB + web 3 MiB ≈ **97 MiB**；问答 **171 ms**（关键词兜底，明确拒答 `no_reranker`） |
+| E2E | 本地：15.4 s 绿；**部署环境（`EAW_E2E_BASE_URL=http://120.24.67.82:8080`）：12.0 s 绿** |
+| 截图 | `deploy-login.png`、`deploy-workbench.png`（服务器上登录后进工作台，数据齐全） |
+| **没做到的** | ① 服务器上知识库问答**一律拒答**（无精排分就不断言，见"已知限制"）；② 依赖还剩 3 条 moderate 未修（两条上游无解/跨大版本） |
+
 
 ## 门槛
 
-- [ ] 期四的表全部落地（**6 张：`sys_config` / `sys_oper_log` / `agent_config` / `agent_exec_record` /
+- [x] 期四的表全部落地（**6 张：`sys_config` / `sys_oper_log` / `agent_config` / `agent_exec_record` /
       `inv_stock_warn` / `kb_chat_history`**；`kb_doc_version` 决定不做，见 D-020.1），
-      `upgrade head` / `downgrade` 可回滚，`_ALL_TABLES` 同步（**否则下一个用例被上一个打翻**）
-      —— 6 张已全部落地，`_ALL_TABLES` 已到 38 张；`downgrade` 由 CI 每轮跑
-- [ ] 新页面都真机点过：成功路径 + 一条失败路径（403 / 校验错）
-- [ ] 新机器上 `docker compose up` 一条命令起来，进去就有完整演示数据
-- [ ] 断网 / 无模型 key 时功能不塌
-- [ ] 2C2G 上内存实测 ≤ 600 MB，且有记录
-- [ ] E2E 关键路径全绿
-- [ ] CI 全绿（lint / test / 迁移升降级 / 前端构建）
+      `upgrade head` / `downgrade` 可回滚，`_ALL_TABLES` 同步 —— 38 张，本地演练 38→0→38，CI 每轮跑
+- [x] 新页面都真机点过：成功路径 + 一条失败路径（403 / 校验错 / 停用 / 无权限置灰）
+- [x] 新机器上 `docker compose up` 一条命令起来（`deploy/bootstrap.sh`），灌完种子就有完整演示数据
+- [x] 断网 / 无模型 key 时功能不塌：规则降级 `provider=rule`、知识库退关键词并**明确拒答**
+- [x] 2C2G 上内存实测 ≤ 600 MB：**≈97 MiB**（api 69 / db 25 / web 3），机器是 2 vCPU / 1.575 GiB
+- [x] E2E 关键路径全绿（本地 15.4 s；部署环境 12.0 s）
+- [x] CI 全绿（lint / test / 迁移升降级 / 前端构建）
 
 ## 证据
 
-（完成后追加）
+- 4A：`docs/evidence/phase4/settings-*.png`
+- 4B：`docs/evidence/phase4/agent-*.png`
+- 4C-1：`docs/evidence/phase4/stock-warns.png`、`kb-history.png`
+- 4C-2：`docs/evidence/phase4/notice-*.png`、`import-*.png`
+- 4D：`docs/evidence/phase4/deploy-login.png`、`deploy-workbench.png`（部署环境真机）
+

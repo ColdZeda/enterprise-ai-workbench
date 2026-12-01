@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 311 passed，约 5 分钟
+   uv run pytest                                  # 全量 319 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -36,11 +36,8 @@
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
-- `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 已完成**（配置与审计、智能体搭建、库存预警与问答历史、
-  消息中心 + 批量导入导出，证据各一节）；**只剩 4D 加固与交付**
-- ✅ 门槛收尾的两个提交（`fe65b91` 用例 / `9090280` 落档）**已推双远端**。推前六道门禁：
-  ruff / format / mypy 干净，前端 `ts:check` 与 `build` 过，全量 `pytest` **258 passed**（约 273 秒）
-- ✅ 4A / 4B / 4C-1 / 4C-2 的提交见本节下方 CI 段；全量测试 **311 passed**
+- `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 / 4D 全部完成**（证据各一节），**门槛 7/7 全勾**
+- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **319 passed**
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
@@ -107,20 +104,16 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 
 ## 下一步
 
-**期三全部完成，期四只剩 4D 加固与交付。** 期四的定位已经变过（`plan-changes.md` D-012）：
-部署不是必做项，实际投入 30–50h，只做「本地三容器一条命令起全栈 + 2C2G 上验 `remote` 档」。
+**期一到期四全部完成**（期四 2026-12-02 收官：加固 + 三容器 + 2C2G 实测 + README）。
+只剩**期五 · 展示包**。
 
-顺序按依赖排：
-
-1. ~~期三全部~~ ✅（2026-12-01 3C 收尾：生产工单 / 合伙人 4 tab / 风险扫描 / 智能体任务 / 站内消息）
-2. ~~期四 4A · 基础配置与审计~~ ✅（2026-12-01：`sys_config` + `sys_oper_log` + 设置页两路由）
-3. ~~期四 4B · 智能体搭建~~ ✅（2026-12-01：`agent_config` + `agent_exec_record` + 3 子页，高级＝固定链）
-4. ~~期四 4C-1 · 库存预警与问答历史~~ ✅（2026-12-01：`inv_stock_warn` + `kb_chat_history` + 预警页 / 历史抽屉）
-5. ~~期四 4C-2 · 消息中心 + 批量导入导出~~ ✅（2026-12-02：消息中心整页 + `/io` 模板/导入/导出，
-   客户与物料两个模板，16 条新用例；见 `docs/phases/phase4.md` 的 4C-2 一节）
-6. **期四 4D · 加固**：附件安全（MIME 嗅探 / 大小 / 访问鉴权 / 卷备份）、依赖扫描
-   （`pip-audit` / `pnpm audit`）、Playwright E2E 关键路径、迁移回滚演练
-7. **期四 · 交付**：本地三容器（`deploy/` 加 api + web）、2C2G 只验 `remote` 档（冷启动 / 上传 / 检索）、README
+1. ~~期三全部~~ ✅（2026-12-01 3C 收尾）
+2. ~~期四 4A · 基础配置与审计~~ ✅（2026-12-01）
+3. ~~期四 4B · 智能体搭建~~ ✅（2026-12-01）
+4. ~~期四 4C-1 · 库存预警与问答历史~~ ✅（2026-12-01）
+5. ~~期四 4C-2 · 消息中心 + 批量导入导出~~ ✅（2026-12-02）
+6. ~~期四 4D · 加固~~ ✅（2026-12-02：附件护栏 7 条用例、依赖 9→3、E2E 一条链、迁移演练 38→0→38）
+7. ~~期四 · 交付~~ ✅（2026-12-02：三容器 <http://120.24.67.82:8080>，冷启动 18 s / 内存 ≈97 MiB，README 重写）
 8. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
    90 秒演示脚本、录屏；验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 
@@ -307,6 +300,21 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 测试 | `tests/test_data_io.py` | **16 条**：模板 BOM 与表头 / 缺列多列与冻结列 / 干净文件入库且归属当前人 / 错行整批不写 / 缺必填 / 文件内与库内重复编码 / 导出跟随筛选 / 公式 round-trip / GBK / 超尺寸 / 两域权限 / 审计 |
 | 真机证据 | `docs/evidence/phase4/` | `notice-bell-panel.png` / `notice-center.png` / `notice-detail.png` / `notice-read-all.png` / `import-dialog.png` / `import-customers.png`；**导入结果表格没截到**——浏览器工具驱动不了 OS 原生选文件框（见 AGENTS §5 #18），接口行为用 `.scratch/io_probe.py` 打同一接口验证，输出抄在 `phase4.md` |
 
+## 已完成（期四 4D · 加固与交付）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 附件护栏 | `app/kb/parsing.py` + `tests/test_kb_guard.py`（7 条） | 先按 magic bytes 认"真实是什么"再交给解析器；docx（=ZIP）加条目数/解压总量/压缩比闸门 + 必须有 `word/document.xml`；pdf 页数 ≤300。**卷备份不适用**：只存解析后的文本，原始文件不落盘 |
+| 依赖扫描 | `pip-audit` / `pnpm audit --prod` | 后端 pytest 8.4.2 → 9.2.0（PYSEC-2026-1845）；前端 9 条 → **3 条 moderate**（vue 3.5.46、vue-i18n 11.4.24）；不修 echarts / element-plus / i18next，理由见 D-024 |
+| 401 雪崩 | `frontend/src/axios/service.ts` | 401 → logout → logout 又 401 的无限递归（实测一秒上千次）；加"正在跳登录"闸门 + 登录/退出接口的 401 不触发登出 |
+| CSRF 前缀 | `frontend/src/axios/config.ts` | 两个 Cookie 名都认（`eaw_csrf` / `__Host-eaw_csrf`），否则上 HTTPS 后所有写请求 403 |
+| 演示机 http | `app/core/config.py` 的 `EAW_INSECURE_HTTP` | prod 跑 http 时必须同时去掉 `__Host-` 前缀与 Secure；`.env.example` 默认开、写清何时关 |
+| 三容器 | `deploy/docker-compose.yml` + 两个 Dockerfile + `nginx.conf` | db/api/web；库与 api 只绑 `127.0.0.1`；api 只装运行期依赖（不含 embed extra），CMD 里 `alembic upgrade head`；nginx 同源反代，**`Host $http_host`**、`index.html` no-cache |
+| 运维脚本 | `deploy/bootstrap.sh` / `smoke.sh` / `bench.sh` | 生成 .env（随机口令密钥）→ 起栈；自检五项 + 内存；冷启动/内存/问答实测 |
+| E2E | `frontend/e2e/purchase-chain.spec.ts` + `playwright.config.ts` | 登录 → 建申请 → 提交 → 审批 → 收货 → 回列表确认；本地 15.4 s、部署环境 12.0 s；**不进 CI**（D-022） |
+| 部署 | <http://120.24.67.82:8080> | 2 vCPU / **1.575 GiB** / 40 GB；冷启动 **18 s**、稳态内存 **≈97 MiB**、问答 171 ms |
+| README | `README.md` | 重写：定位 / 截图 / 一条命令 / **实测数据** / **已知限制**（含不修的依赖与服务器拒答口径） |
+
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
 | 主题 | 决定 |
@@ -333,7 +341,8 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**311 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**319 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
-| 已知坑 | `AGENTS.md` §5（环境 **18** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |
+| 已知坑 | `AGENTS.md` §5（环境 **22** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |
+| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检 |

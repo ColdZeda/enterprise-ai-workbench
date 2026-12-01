@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四 4A / 4B / 4C-1 / 4C-2 已完成，只剩 4D）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四 4A / 4B / 4C-1 / 4C-2 / 4D 全部完成）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -76,10 +76,10 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（311 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（319 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
-| 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
+| 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
 
 演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
 
@@ -105,6 +105,10 @@
 | 16 | 前端列表页整页空白，后端日志里却是别的接口 422 | **所有列表接口的 `page_size` 上限都是 100**（`Query(ge=1, le=100)`），前端传 200 直接 422。更坑的是它会把 `onMounted` 里 `await loadXxx()` 打断，**主列表跟着不加载**。做法：`page_size` 一律 ≤100；`onMounted` 里多个请求用 `Promise.allSettled`，别让次要下拉拖死主内容 |
 | 17 | 查 CI 状态，`/actions/runs` 列表与 `/commits/{sha}/check-runs` 报 `in_progress`，其实早就绿了（或反过来） | 这两个端点会命中缓存，**别用它们下结论**。定论要看 `/actions/runs/{run_id}`（单个运行）或 `/actions/runs/{run_id}/jobs`（含每 job 的 `started_at`/`completed_at`）。4A/4B/4C 三次都遇到同一个假 `in_progress`，白等过两轮 |
 | 18 | 想在浏览器里点「导入」传个 CSV 验证界面，怎么都传不进去 | **浏览器工具驱动不了 OS 原生选文件框**：`input[type=file]` 是隐藏元素，Playwright 的 `fill` 直接报 `element is not visible`；点拖拽区只会弹系统对话框，工具无从应答。能截的只有"弹窗打开 + 规则说明"；接口行为改用 `backend/.scratch/io_probe.py` 打同一接口验证，并在证据表里**写明哪一项没截到**，不伪造成功（4C-2 就是这么记的） |
+| 19 | E2E 里 `click` 一直超时，可按钮明明在屏幕上 | 两种"看不见"：① 表格 `fixed="right"` 列会渲染两份，role 查询先命中**隐藏副本**；② 抽屉/弹窗打开时其余区域带 `aria-hidden`，`getByRole` 按可访问性树过滤。做法：一律 `locator('button:visible', { hasText: ... })`。**另外**提交/审批/收货都先弹 `ElMessageBox` 确认框，不点它操作根本没发出去、界面还不报错 |
+| 20 | 部署后浏览器点登录"没反应"：后端日志 200，前端停在登录页 | 两个坑叠一起：① nginx 用 `proxy_set_header Host $host` 会**丢掉端口**，后端 CSRF 同源校验拿它拼 `http://ip:port` 跟浏览器 `Origin` 比 → 所有写请求 403「请求来源不被允许」；改用 `$http_host`。② `index.html` 被浏览器缓存 → 去请求上一版已删除的 chunk（空白页 + 控制台 404）；`location /` 必须 `Cache-Control: no-cache`，`/assets/` 才长缓存 |
+| 21 | `uv sync` 之后本地知识库问答全挂（`numpy ... found=None`、torch 没了） | `uv sync` **不带 `--extra embed`** 会把 sentence-transformers / torch / transformers 卸掉，还会把 numpy 换成不匹配的版本。改完依赖固定跑 `uv sync --extra embed`；真坏了 `uv pip install --reinstall numpy`。另外 `uv sync` 会被**正在运行的后端**锁住 numpy.dll，先停后端再同步 |
+| 22 | `pnpm audit` 报 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` | npmmirror **没有** audit 端点。审计必须指定官方源：`pnpm audit --prod --registry https://registry.npmjs.org`（只影响这一次调用，不改全局配置） |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

@@ -1290,6 +1290,80 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
   库里现有消息的收件人都是 admin（全码）。逻辑三行，靠读代码与按钮 `disabled` 属性核过。
 - `dry_run`（只校验不入库）没做，先记进 `candidates.md`。
 
+---
+
+## D-022 · 期四 4D-1：E2E 只做一条人工链，且不进 CI（2026-12-02）
+
+`plan.md` §期四 写的是「E2E（Playwright）：登录 → 建申请 → 审批 → 收货 → AI 草稿 → 确认」。
+真做的时候把范围收成一条：**登录 → 建申请 → 提交 → 审批 → 收货 → 回列表确认已收货**。
+
+之前（plan 原话）：5 个环节，含 AI 草稿与确认。
+现在：4 个业务环节（建/审/收/验），**不含 AI 草稿**，且**不进 CI**。
+
+两条理由，都不是"省事"：
+
+1. **AI 草稿那条链的确定性太差**：它要先触发助手、拿草稿、再点确认，
+   中间隔着模型（哪怕降级到规则）。把它塞进 E2E，页面上一半的失败会是"模型这次抽风"，
+   而真正想守的"界面选择器与流程没断"反而被噪音盖住。草稿确认协议已有 14 条用例
+   （幂等 / 版本冲突 / 权限重验）与期二的真机证据，E2E 再跑一遍边际收益很低。
+2. **不进 CI**：CI 里装 chromium 要 100+ MB、每次多 3~5 分钟，而本项目 CI 已经要跑
+   迁移升/降级与 319 条用例。E2E 的用法是"发布前跑一次"：本地 15.4 s、
+   部署环境 12.0 s（`EAW_E2E_BASE_URL=http://120.24.67.82:8080 pnpm e2e`）。
+   进 CI 这件事记进 `candidates.md`，将来有并发构建额度再说。
+
+写这条链时踩到的三个坑也记在这儿，免得下次重踩（细节见 `AGENTS.md` §5 #19）：
+
+- 表格 `fixed="right"` 列会渲染两份，`getByRole` 先命中隐藏副本 → click 等到超时；
+- 抽屉/弹窗打开时其余区域带 `aria-hidden`，`getByRole` 按可访问性树过滤 → 屏幕上看得到的按钮"不存在"；
+- 提交/审批/收货都先弹 `ElMessageBox` 确认框，不点它操作根本没发出去，但界面不报错。
+
+## D-023 · 期四 4D-2：部署形态（三容器 + 同源反代 + 演示开关）（2026-12-02）
+
+`plan.md` §期四 只写「本地三容器可起」，没定细节。落地时定下这几条：
+
+1. **容器划分**：`db`（pgvector/pg16）+ `api`（python:3.12-slim + uv）+ `web`（node 构建 → nginx）。
+   api 镜像**只装运行期依赖**，不带 embed extra：服务器上向量化/精排走 remote 或 off，
+   装了 sentence-transformers + torch 会让镜像从 100 MB 涨到 2 GB 以上，1.6 GB 内存也扛不住。
+2. **端口只绑 `127.0.0.1`**（库与 api），公网只露 web。要连库就 `ssh -L` 或 `compose exec`。
+3. **同源反代**：nginx 把 `/api` 转给 `api:8000`，前端与 API 同一个 Origin。
+   于是 prod 不需要 CORS（`allowed_origins` 返回空列表就是这个前提），Cookie 也不用 `SameSite=None`。
+4. **`Host` 必须用 `$http_host`**（带端口的原始 Host），不能用 `$host`：
+   后端的 CSRF 同源校验拿 Host 拼出 `http://ip:port` 与浏览器的 `Origin` 比，少了端口就对不上，
+   所有写请求 403「请求来源不被允许」——浏览器里表现为"点登录没反应"。
+5. **`index.html` 必须 `no-cache`**：里面写着本次构建的哈希文件名，缓存住就会去请求上一版
+   已删除的 chunk（页面空白、控制台一堆 404）。带哈希的 `/assets/` 反过来长缓存 30 天。
+6. **演示机跑 http 的开关**：prod 模式默认给 Cookie 加 `__Host-` 前缀与 `Secure`，
+   浏览器在 http 下会直接拒收——表现为"登录成功但立刻又变未登录"。
+   新增 `EAW_INSECURE_HTTP=true` 时**同时**去掉前缀与 Secure（这两件事必须一起做），
+   `.env.example` 里默认打开并写清"有 HTTPS 就改回 false"。
+7. **镜像交付方式**：这台机器拉不到 Docker Hub（`unexpected media type text/html`），
+   基础镜像走 `docker.m.daocloud.io` 打 tag，应用镜像在本地 `docker save` → `scp` → `docker load`。
+   服务器上只 `docker compose up -d`，不 build（1.6 GB 内存上 `pnpm build` 有 OOM 风险）。
+8. **不把种子挂启动**：`alembic upgrade head` 进 CMD，`reset_demo` 不进——
+   种子会清库，挂在容器启动上等于"每次重启都清一次数据"。演示机要灌数据就手动跑，
+   且脚本在 `EAW_APP_ENV=prod` 下默认拒绝，必须显式加 `--force`。
+
+## D-024 · 期四 4D-3：依赖扫描的口径（修哪些、不修哪些）（2026-12-02）
+
+扫描结果（2026-12-02）：
+
+- 后端 `pip-audit`：1 个包 2 条 —— `pytest 8.4.2` 的 PYSEC-2026-1845，**已修**（→ 9.2.0）。
+- 前端 `pnpm audit --prod`：9 条（2 high / 5 moderate / 2 low）→ **3 条 moderate**。
+
+判定标准只有一条：**这个包到底跑不跑**，以及**触发条件我们满不满足**。
+
+| 包 | 我们怎么用 | 结论 |
+|---|---|---|
+| `@vue/server-renderer <3.5.42` | SPA，**不跑 SSR**，代码里 0 处 import（是 vue 的传递依赖） | **修**（升 vue → 3.5.46，补丁级零 API 变化） |
+| `vue-i18n <11.1.2` | 真在用（全站文案）；原型链污染要求消息对象来自不可信输入，我们是本地静态 JSON | **修**（→ 11.4.24，顺带修掉 2 low + 1 moderate） |
+| `i18next <26.3.4` | **没装、0 处 import**（纯传递依赖） | **不修**：没被加载过，无暴露面；写进 README 的已知限制 |
+| `echarts <6.1.0` | 5 处 import，图表页真用；XSS 要恶意 option + 攻击者可控数据，我们图表数据全来自自己库 | **不修**：跨 5→6 大版本，breaking 风险 > 收益 |
+| `element-plus ≤2.11.0` | 全站 UI 骨架；`el-link` 的 href 我们传的都是站内常量 | **不修**：上游**没有补丁版本**（advisory 的 patched 是 `<0.0.0`），只能等或跳大版本 |
+
+**扫描不接进 CI**：上游新 CVE 会让 CI 随机变红，和"这个提交有没有问题"无关。
+做法是 `pip-audit` / `pnpm audit` 手动跑、结果写进 README 的"已知限制"，
+并且**扫描命令本身记进 `AGENTS.md` §5**（含 `pnpm audit` 必须指定 npmjs 源这个坑）。
+
 
 
 
