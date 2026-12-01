@@ -104,10 +104,11 @@ export const updateKbProvidersApi = (
   data: KbProvidersPayload
 ): Promise<IResponse<RuntimeInfo>> => request.put({ url: '/settings/kb-providers', data })
 
-/** 一组模型接入（后端 app/services/ai_config.py 的 GroupConfig） */
+/** 一组模型接入（后端 app/services/ai_config.py 的 GroupView） */
 export interface AiGroupInfo {
   kind: 'llm' | 'embed' | 'rerank'
   label: string
+  /** **页面自己填的**值：输入框回显它，没填就是空框 */
   base_url: string | null
   model: string | null
   /** 库里有没有密钥（有值但解不开时也是 true） */
@@ -116,7 +117,16 @@ export interface AiGroupInfo {
   api_key_masked: string | null
   /** 换过 EAW_SECRET_KEY，旧密文解不开，要重新填 */
   undecryptable: boolean
+  /** 按**生效**那份算（页面 + .env 兜底），不是"页面填全了没有" */
   ready: boolean
+  /** `.env` 一侧：页面空着时显示成"跟随 .env：xxx" */
+  env_base_url: string | null
+  env_model: string | null
+  env_key_set: boolean
+  /** 生效密钥从哪来：page / embed_page（沿用页面向量组）/ env / embed_env / none */
+  key_from: 'page' | 'embed_page' | 'env' | 'embed_env' | 'none'
+  /** 这一行的值从哪来 */
+  source: 'page' | 'env' | 'page+env' | 'none'
 }
 
 export interface AiSecretsInfo {

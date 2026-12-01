@@ -1771,6 +1771,50 @@ D-029 原本就写的是"迁移 0013 同一条"。这一列 D 才开始用，但
 **验证**：`admin` 侧栏出现「组织管理」（员工 / 部门 / 角色三页），「设置」只剩两项；
 `buyer01`（没有这三个码）依旧看不到「组织管理」。截图 `docs/evidence/phase4-1/h-org-top-level-menu.png`。
 
+## D-039 · 「模型接入」的回显补上 `.env` 那半（2026-12-02）
+
+**触发**：讨论"期四补丁还留了什么"时用户问"模型配置那部分是不是假的、只是个前端按钮"。
+查下来方向正好相反：**写入是真的**（页面值加密入库、优先级高于 `.env`），**只有回显是错的**——
+`GET /settings/ai-secrets` 只读库里那九行 `ai.{kind}_{base_url|api_key|model}`，`.env` 的值从这条接口里
+出不来。于是 `.env` 配好、页面从没保存过时，表格三行都是空框 + 「未就绪」，而同屏档位卡写着
+「云端生效」、向量统计挂着 `remote:qwen3.7-text-embedding-flash`。
+
+三个连带哑点（同一根因）：
+
+1. 每行的「测试」在 `.env` 模式下也点不动——`payload.base_url or stored.base_url` 里的 `stored` 取的是
+   页面值，直接 400「还没填端点」。这张表**唯一的自检入口**在 `.env` 模式下是哑的；
+2. `ready` 的定义是 `bool(base_url and api_key and model)`，**只看页面**；
+3. D-036 的 key 继承只修了探针（`read_group_with_inherit`），表格仍读不继承的那份——精排明明能用却显示「未就绪」。
+
+**为什么算缺陷而不是美观问题**：管理员看到「未就绪 + 空框」会照着填一遍，而**页面值写进库之后就压住 `.env`**。
+一次错误显示被引导成一次真实的配置变更，此后改 `.env` 不再生效。
+
+**现在**（只动读，不动写）：
+
+| 层 | 改动 |
+|---|---|
+| `services/ai_config.py` | 新增 `GroupView` + `read_views()`：一次 `read_all` 后在内存里算三组，**同时留下页面值（`page`）与 `.env` 值（`env_*`）**，并给出生效的 `base_url` / `model` / `key_from` / `source` / `ready`。新增 `read_effective_group()` 取代 `read_group_with_inherit()`：与 `providers.resolve()` 同一个顺序（`apply()` → `inherit_rerank_key()`），探针因此也能落到 `.env` |
+| `schemas/settings.py` | `AiGroupOut` 补 `env_base_url` / `env_model` / `env_key_set` / `key_from` / `source`；`ready` 的语义改成"按生效那份算" |
+| `api/v1/settings.py` | `_ai_payload` 走 `read_views()`；探针的兜底值走 `read_effective_group()` |
+| `Configs.vue` | 行首多一个来源 tag（`页面` / `.env` / `页面+.env` / `未配置`）；端点与模型名空着时占位符写「跟随 .env：xxx」；密钥占位符按 `key_from` 分五种（`.env 已配置` / 沿用页面向量组 / 沿用 `.env` 向量组 / 掩码 / 未配置） |
+
+**没动的**（这条线是红线，D-029）：提交语义一个字没改——留空仍"不动这一项"；`.env` 的密钥明文仍然不出接口，
+只回布尔 `env_key_set`；审计仍只记掩码。
+
+**顺手补的**：`tests/conftest.py` 的 `_AI_ENV_DEFAULTS` 补上 `EAW_EMBED_REMOTE_MODEL` / `EAW_RERANK_REMOTE_MODEL`
+——D-037 新增的两个配置项当时漏了，正好是 §6 #11 说的"新增会读 `.env` 的配置项要同步加一行"。
+
+**测试 358 → 363**（+5）：`.env` 配好即就绪且不回明文 / 页面值与 `.env` 混用时页面优先（`source=page+env`）/
+精排沿用页面向量组的 key（`key_from=embed_page`）/ 探针落到 `.env`（不再 400）/ 两处都没配时诚实说"未配置"。
+
+**验证**（dev，`docs/evidence/phase4-1/i-ai-connect-env.png`）：三行全部「已就绪 · .env」，占位符分别是
+`https://api.deepseek.com`、`…/compatible-mode/v1`、完整 rerank 端点；密钥行「已配置（.env），留空不改」，
+精排「留空 = 沿用 .env 向量那组的 key」。三个「测试」全通：对话 852 ms、向量 268 ms、精排 279 ms。
+
+**一条口径**：`source` 只看**端点与密钥**，不看模型名——`Settings` 里模型名有默认值（`gpt-4o-mini` / `bge-m3`），
+拿它当"`.env` 配过了"会给一行什么都没配的表标上「来源：.env」。
+
+
 
 
 

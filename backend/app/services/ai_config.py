@@ -12,12 +12,17 @@
 4. **优先级**：页面值覆盖 `.env`，与检索档位同一套规则（`kb/providers.py` 先套这一层）。
 
 `EAW_SECRET_KEY` 换了之后旧密文解不开（`undecryptable=True`），页面必须显示"需要重新填写"。
+
+**回显也要走这条优先级**（D-039）：`read_group()` 只读库里的页面值，`.env` 那份从它这里出不来，
+所以只靠它做回显会出现"`.env` 明明配好、页面写着未就绪"的自相矛盾——同屏上方档位卡还写着
+"云端生效"、向量统计还挂着 `remote:qwen3.7-...`。表格对外一律用 `read_views()`（页面 + `.env`
+兜底后的**生效视图**），`read_group()` 只当内部零件用。
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final
 
 import httpx
@@ -49,6 +54,20 @@ FIELD_LABELS: Final[dict[str, str]] = {
 # 连通性测试的超时。**5 秒**：这是给人点按钮用的，等太久等于卡死（D-029 第二条限制）。
 PROBE_TIMEOUT_SECONDS: Final = 5.0
 
+# 这一行的值从哪来（D-039）。给页面标 tag 用，不参与任何判断。
+SOURCE_PAGE: Final = "page"
+SOURCE_ENV: Final = "env"
+SOURCE_MIXED: Final = "page+env"
+SOURCE_NONE: Final = "none"
+
+# 生效的那串密钥从哪来。`_embed_*` 两种是精排沿用向量那组的 key（D-036）：
+# 页面上填过向量 key → `embed_page`；页面没填但 `.env` 有 → `embed_env`。
+KEY_FROM_PAGE: Final = "page"
+KEY_FROM_EMBED_PAGE: Final = "embed_page"
+KEY_FROM_ENV: Final = "env"
+KEY_FROM_EMBED_ENV: Final = "embed_env"
+KEY_FROM_NONE: Final = "none"
+
 
 def config_key(kind: str, field: str) -> str:
     """`ai.embed_api_key` 这种。带 `ai.` 前缀，通用参数表按 `group_code` 分组时不靠人工维护。"""
@@ -70,6 +89,7 @@ class GroupConfig:
 
     @property
     def ready(self) -> bool:
+        """**只看页面这一组填全了没有**。对外回显请用 `GroupView.ready`（含 `.env` 兜底）。"""
         return bool(self.base_url and self.api_key and self.model)
 
 
@@ -97,6 +117,97 @@ async def read_all(
 ) -> dict[str, GroupConfig]:
     settings = conf or get_settings()
     return {kind: await read_group(session, kind, conf=settings) for kind in KINDS}
+
+
+def _env_facts(conf: Settings, kind: str) -> tuple[str | None, str | None, str | None]:
+    """纯 `.env` 一侧的（端点, 云端模型名, 密钥）。**不含页面值、不做任何继承。**
+
+    模型名取 `{kind}_remote_model or {kind}_model`：这张表的列是"模型名（云端）"，
+    而 D-037 之后本地与云端各有一个名字，读错那个会显示成本地模型（切到 local 时被抓过现行）。
+    """
+    if kind == "llm":
+        return (conf.llm_base_url or None, conf.llm_model or None, conf.llm_api_key or None)
+    if kind == "embed":
+        return (
+            conf.embed_base_url or None,
+            conf.embed_remote_model or conf.embed_model or None,
+            conf.embed_api_key or None,
+        )
+    return (
+        conf.rerank_base_url or None,
+        conf.rerank_remote_model or conf.rerank_model or None,
+        conf.rerank_api_key or None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class GroupView:
+    """「模型接入」表格的一行：**页面值 + `.env` 兜底**后的生效视图（D-039）。
+
+    `page` 是页面自己填了什么（输入框回显这个，没填就是空框）；
+    `env_*` 是 `.env` 有什么（输入框空着时显示成"跟随 .env：xxx"）；
+    `base_url` / `model` / `key_from` 是**真正在跑的那份**，`ready` 按它算。
+    """
+
+    page: GroupConfig
+    env_base_url: str | None
+    env_model: str | None
+    env_key_set: bool
+    base_url: str | None
+    model: str | None
+    key_from: str
+    source: str
+    ready: bool
+
+
+async def read_views(
+    session: AsyncSession, *, conf: Settings | None = None
+) -> dict[str, GroupView]:
+    """三组的生效视图。优先级与 `apply()` 完全相同，只是**把两个来源都留下来**给人看。
+
+    只读一次库：`read_all` 之后在内存里算，页面刷新不会因为这层多打 9 次查询。
+    """
+    settings = conf or get_settings()
+    groups = await read_all(session, conf=settings)
+    views: dict[str, GroupView] = {}
+    for kind in KINDS:
+        page = groups[kind]
+        env_base, env_model, env_key = _env_facts(settings, kind)
+        if page.api_key:
+            key_from = KEY_FROM_PAGE
+        elif kind == "rerank" and groups["embed"].api_key:
+            # 页面没填精排 key，但页面的向量那组填了 → 沿用（D-036）
+            key_from = KEY_FROM_EMBED_PAGE
+        elif env_key:
+            key_from = KEY_FROM_ENV
+        elif kind == "rerank" and settings.embed_api_key:
+            key_from = KEY_FROM_EMBED_ENV
+        else:
+            key_from = KEY_FROM_NONE
+
+        page_count = sum(1 for value in (page.base_url, page.model, page.api_key) if value)
+        if page_count == len(FIELDS):
+            source = SOURCE_PAGE
+        elif page_count == 0:
+            # 只看端点和密钥：模型名在 `Settings` 里有默认值（`gpt-4o-mini` / `bge-m3`），
+            # 拿它当"`.env` 配过了"会给一行什么都没配的表标上"来源：.env"
+            source = SOURCE_ENV if (env_base or env_key) else SOURCE_NONE
+        else:
+            source = SOURCE_MIXED
+
+        views[kind] = GroupView(
+            page=page,
+            env_base_url=env_base,
+            env_model=env_model,
+            env_key_set=bool(env_key),
+            base_url=page.base_url or env_base,
+            model=page.model or env_model,
+            key_from=key_from,
+            source=source,
+            ready=bool((page.base_url or env_base) and (page.model or env_model))
+            and key_from != KEY_FROM_NONE,
+        )
+    return views
 
 
 async def current_llm() -> tuple[str | None, str | None, str | None]:
@@ -148,24 +259,37 @@ def inherit_rerank_key(conf: Settings) -> Settings:
     return conf.model_copy(update={"rerank_api_key": conf.embed_api_key})
 
 
-async def read_group_with_inherit(
+async def read_effective_group(
     session: AsyncSession, kind: str, *, conf: Settings | None = None
 ) -> GroupConfig:
-    """给"连通性测试"用：精排的 key 留空时，拿向量那组的来测。
+    """**真正在跑的那一组**：页面值优先、缺的用 `.env`、精排 key 可沿用向量那组。
 
-    不然页面会出现"向量那组明明能用、精排却说我还没填密钥"的自相矛盾。
+    给"连通性测试"用。之前这里只做页面内的 key 继承（`read_group_with_inherit`），
+    于是 `.env` 配好、页面没存过的时候点测试会得到"还没填端点"——明明能跑，
+    这张表唯一的自检入口却哑着（D-039）。现在与 `providers.resolve()` 同一个顺序：
+    `apply()` 之后再 `inherit_rerank_key()`。
     """
-    group = await read_group(session, kind, conf=conf)
-    if kind != "rerank" or group.api_key:
-        return group
-    embed = await read_group(session, "embed", conf=conf)
-    if not embed.api_key:
-        return group
-    return replace(
-        group,
-        api_key=embed.api_key,
-        api_key_set=True,
-        api_key_masked=embed.api_key_masked,
+    settings = conf or get_settings()
+    groups = await read_all(session, conf=settings)
+    merged = inherit_rerank_key(apply(settings, groups))
+    if kind == "llm":
+        base, model, key = merged.llm_base_url, merged.llm_model, merged.llm_api_key
+    elif kind == "embed":
+        base = merged.embed_base_url
+        model = merged.embed_remote_model or merged.embed_model
+        key = merged.embed_api_key
+    else:
+        base = merged.rerank_base_url
+        model = merged.rerank_remote_model or merged.rerank_model
+        key = merged.rerank_api_key
+    page = groups[kind]
+    return GroupConfig(
+        base_url=(base or "").strip() or None,
+        api_key=(key or "").strip() or None,
+        model=(model or "").strip() or None,
+        api_key_set=page.api_key_set,
+        api_key_masked=mask(key),
+        undecryptable=page.undecryptable,
     )
 
 

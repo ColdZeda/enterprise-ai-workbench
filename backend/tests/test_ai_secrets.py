@@ -10,7 +10,7 @@ import asyncio
 import json
 
 import pytest
-from app.core.config import Settings
+from app.core.config import Settings, reset_settings_cache
 from app.core.crypto import decrypt, encrypt, mask
 from app.core.db import session_scope
 from app.kb import providers
@@ -23,6 +23,12 @@ from sqlalchemy import select
 from tests.conftest import auth_headers, login
 
 PLAIN_KEY = "sk-abcdef0123456789wxyz"
+ENV_KEY = "sk-env9876543210zyxw"
+
+
+def _group(payload: dict, kind: str) -> dict:
+    """从 `/ai-secrets` 的响应里取一组。"""
+    return next(item for item in payload["data"]["groups"] if item["kind"] == kind)
 
 
 async def _row(key: str) -> SysConfig:
@@ -321,3 +327,114 @@ async def test_probe_without_configuration_asks_for_it(client: AsyncClient, seed
     )
     assert resp.status_code == 400, resp.text
     assert "端点" in resp.json()["message"]
+
+
+# ---------------- 回显口径（D-039）：页面值 + `.env` 兜底 ----------------
+
+
+async def test_env_only_configuration_reads_ready(
+    client: AsyncClient, seeded: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`.env` 配好、页面从没存过：这一行必须说"已就绪（来源 .env）"。
+
+    之前的病：接口只读库里的页面值，于是三行全显示"未就绪"，而同屏档位卡写着"云端生效"、
+    向量统计挂着 `remote:qwen3.7-...`——管理员照着这张表重填一遍，页面值从此压住 `.env`。
+    """
+    monkeypatch.setenv("EAW_EMBED_BASE_URL", "https://env.invalid/v1")
+    monkeypatch.setenv("EAW_EMBED_API_KEY", ENV_KEY)
+    monkeypatch.setenv("EAW_EMBED_REMOTE_MODEL", "env-embed-model")
+    reset_settings_cache()
+
+    await login(client, "admin")
+    resp = await client.get("/api/v1/settings/ai-secrets")
+    assert resp.status_code == 200, resp.text
+    group = _group(resp.json(), "embed")
+    # 页面确实什么都没存
+    assert group["base_url"] is None
+    assert group["model"] is None
+    # `.env` 那份要看得见
+    assert group["env_base_url"] == "https://env.invalid/v1"
+    assert group["env_model"] == "env-embed-model"
+    assert group["env_key_set"] is True
+    assert group["source"] == "env"
+    assert group["key_from"] == "env"
+    assert group["ready"] is True
+    # 密钥只给布尔：`.env` 的明文同样不许出现在响应里
+    assert ENV_KEY not in resp.text
+
+
+async def test_page_values_win_over_env_in_the_view(
+    client: AsyncClient, seeded: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """页面端点 + `.env` 模型/密钥 = 混合来源，仍然算就绪，且页面值优先。"""
+    monkeypatch.setenv("EAW_EMBED_BASE_URL", "https://env.invalid/v1")
+    monkeypatch.setenv("EAW_EMBED_API_KEY", ENV_KEY)
+    monkeypatch.setenv("EAW_EMBED_REMOTE_MODEL", "env-embed-model")
+    reset_settings_cache()
+
+    await login(client, "admin")
+    await client.put(
+        "/api/v1/settings/ai-secrets",
+        json={"embed": {"base_url": "https://page.invalid/v1"}},
+        headers=auth_headers(client),
+    )
+    group = _group((await client.get("/api/v1/settings/ai-secrets")).json(), "embed")
+    assert group["base_url"] == "https://page.invalid/v1"
+    assert group["env_base_url"] == "https://env.invalid/v1"  # `.env` 那份仍在，只是被盖住
+    assert group["source"] == "page+env"
+    assert group["ready"] is True
+
+
+async def test_rerank_key_inherited_from_page_embed_is_visible(
+    client: AsyncClient, seeded: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """精排 key 留空、页面的向量那组填了 key：表格要说清"沿用页面向量组"，并算就绪。
+
+    D-036 只修了探针，表格仍读不继承的那份，于是精排明明能用却显示"未就绪"。
+    """
+    monkeypatch.setenv("EAW_RERANK_BASE_URL", "https://env.invalid/rerank")
+    monkeypatch.setenv("EAW_RERANK_REMOTE_MODEL", "env-rerank-model")
+    reset_settings_cache()
+
+    await login(client, "admin")
+    await client.put(
+        "/api/v1/settings/ai-secrets",
+        json={"embed": {"api_key": PLAIN_KEY}},
+        headers=auth_headers(client),
+    )
+    resp = await client.get("/api/v1/settings/ai-secrets")
+    group = _group(resp.json(), "rerank")
+    assert group["api_key_set"] is False  # 页面这组自己没填
+    assert group["key_from"] == "embed_page"
+    assert group["ready"] is True
+    assert PLAIN_KEY not in resp.text
+
+
+async def test_probe_falls_back_to_env_values(
+    client: AsyncClient, seeded: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """页面空着、`.env` 有端点：测试要真的发出去，而不是 400「还没填端点」。"""
+    monkeypatch.setenv("EAW_LLM_BASE_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("EAW_LLM_API_KEY", "sk-probe-env")
+    reset_settings_cache()
+
+    await login(client, "admin")
+    resp = await client.post(
+        "/api/v1/settings/ai-secrets/probe",
+        json={"kind": "llm"},
+        headers=auth_headers(client),
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["ok"] is False  # 端口没人听，但请求确实发出去了
+    assert "请求失败" in data["message"] or "没有响应" in data["message"]
+
+
+async def test_unconfigured_group_is_honest(client: AsyncClient, seeded: None) -> None:
+    """两处都没有：就绪为假、来源写"未配置"，不冒充。"""
+    await login(client, "admin")
+    group = _group((await client.get("/api/v1/settings/ai-secrets")).json(), "llm")
+    assert group["ready"] is False
+    assert group["source"] == "none"
+    assert group["key_from"] == "none"
+    assert group["env_base_url"] is None

@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 358 passed，约 5 分钟
+   uv run pytest                                  # 全量 363 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -39,9 +39,10 @@
 - `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 / 4D 全部完成**（证据各一节），**门槛 7/7 全勾**
 - `docs/phases/phase4-1.md`：**已封口**。A 配置落点 / B 检索档位可切 / C 旧向量处置 / D 密钥页 /
   E 组织管理（员工·部门·角色，已挪成顶级分组「组织管理」）+ **上线** + **门槛全勾**（含真 key 的
-  `remote` 三档、服务器回退、换账号看菜单）。决策见 `plan-changes.md` **D-025 ~ D-038**
-- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **358 passed**
-  （期四补丁 B 加 9 条、C 加 6 条、D 加 16 条、E 加 3 条）
+  `remote` 三档、服务器回退、换账号看菜单、**停用/启用真点了一遍**）。决策见 `plan-changes.md`
+  **D-025 ~ D-039**
+- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **363 passed**
+  （期四补丁 B 加 9 条、C 加 6 条、D 加 16 条、E 加 3 条、D-039 加 5 条）
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
@@ -114,7 +115,7 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
   同日夜把模型换成在售的 `deepseek-flash` / `qwen3.7-text-embedding-flash` / `qwen3.7-text-rerank`，
   让精排 key 留空即沿用向量那串（D-036），**`remote` 档已真跑通**；
   又把本地/云端模型名拆成两个字段（D-037，修掉"切到 local 却显示 qwen"），镜像已再次重建上线
-- **24 → 38 张业务表、30 个菜单码、358 个测试全绿**，ruff / mypy strict（126 文件）干净；
+- **24 → 38 张业务表、30 个菜单码、363 个测试全绿**，ruff / mypy strict（126 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
@@ -164,8 +165,13 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
    ④ 本地/云端模型名拆开，切到 local 不再显示 qwen（D-037）；
    ⑤ 组织管理从「设置」挪成顶级分组（D-038）。
    服务器镜像已重建成这三条决策之后的代码，**dev 与服务器行为一致**。
-10. **期五 · 展示包（下一步，还没开工）**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
-    90 秒演示脚本、录屏（**dev 与服务器现在都走云端**，录屏用哪个环境要先定）；最后再拼 GitHub Pages 展示页；
+10. ~~期四补丁收尾两件小事~~ ✅ **做完（2026-12-02 05:2x）**：
+    ⑥ 「模型接入」回显补上 `.env` 那半（D-039）——`.env` 配好时三行现在写「已就绪 · .env」，
+    端点/模型名空框里提示「跟随 .env：xxx」，三个「测试」在 `.env` 模式下也点得动（对话 852 ms / 向量 268 ms / 精排 279 ms）；
+    ⑦ 组织管理「停用/启用」真点了一遍：停 `buyer01` → 登录 403「账号已被禁用，请联系管理员」（登录页 toast 原文一致）、
+    `sales01` 照常能登 → 启用回来立刻 200。
+11. **期五 · 展示包（下一步，还没开工）**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+    90 秒演示脚本、**截图组 + GitHub Pages 展示页（不录屏）**，环境用 **dev**（本地档与云端档都能当场切）；
     验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
@@ -413,13 +419,13 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**358 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
+| 测试 | `uv run pytest`（**363 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
-| 本机服务 | 后端 = 后台 job `pwsh-a0c5f4fcb78146b2`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-91e28df30da8477b`（3730）。重启电脑后两个都要重开 |
+| 本机服务 | 后端 = 后台 job `pwsh-ed2edc517f614d88`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-91e28df30da8477b`（3730）。重启电脑后两个都要重开 |
 | `.env` 现状 | `backend/.env` 与 `repo/deploy/.env` 都填了 DeepSeek + 百炼两串 key（用户提供，**不进 Git**）；两份都设成 `remote` 档 + 本地/云端模型名分开；服务器 `~/eaw/deploy/.env` 同样已配好（key 也填了） |
-| 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；⚠️ 采购角色被加上了 `inv:warn`（门槛验证留下的，要复原就 `reset_demo.py --yes`） |
-| 已知小问题 | 「模型接入」那三行**只回显页面值**：`.env` 配好但页面没存过时，三行都显示「未就绪」，而上方档位卡写着「云端接口」。功能没问题，是显示口径没统一（记进 `candidates.md`） |
+| 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；`2026-12-02 05:1x` 刚跑过 `reset_demo --yes` + `kb_reseed`，采购角色的 `inv:warn` 已复原（四个账号都是 `status=1`、菜单回到种子状态） |
+| 已知小问题 | 暂无。上一版记的「模型接入只回显页面值」已由 D-039 修掉；"停用/启用没真点"也已补验 |
 | 已知坑 | `AGENTS.md` §5（环境 **28** 条）+ **§6（我自己反复犯的 11 条）**，都踩过 |
 | 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 已两次重建镜像**：迁移 `0013` 在跑、向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组 |

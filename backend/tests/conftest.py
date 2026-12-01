@@ -34,11 +34,13 @@ _AI_ENV_DEFAULTS = {
     "EAW_EMBED_SEND_DIMENSIONS": "false",
     "EAW_EMBED_BASE_URL": "",
     "EAW_EMBED_API_KEY": "",
+    "EAW_EMBED_REMOTE_MODEL": "",
     "EAW_RERANK_PROVIDER": "off",
     "EAW_RERANK_MODEL": "bge-reranker-v2-m3",
     "EAW_RERANK_TOP_N": "10",
     "EAW_RERANK_BASE_URL": "",
     "EAW_RERANK_API_KEY": "",
+    "EAW_RERANK_REMOTE_MODEL": "",
 }
 
 

@@ -94,11 +94,36 @@ function syncAiDraft(groups: AiGroupInfo[]) {
   }
 }
 
+const AI_SOURCE_LABELS: Record<string, string> = {
+  page: '页面',
+  env: '.env',
+  'page+env': '页面+.env',
+  none: '未配置'
+}
+
+function aiSourceLabel(group: AiGroupInfo) {
+  return AI_SOURCE_LABELS[group.source] ?? group.source
+}
+
+/** 输入框空着时，直接说明"这一格会落到 .env 的哪个值上" */
+function aiEndpointPlaceholder(group: AiGroupInfo) {
+  if (group.env_base_url) return `跟随 .env：${group.env_base_url}`
+  return 'https://…/v1（精排填完整端点）'
+}
+
+function aiModelPlaceholder(group: AiGroupInfo) {
+  if (group.env_model) return `跟随 .env：${group.env_model}`
+  return '模型名'
+}
+
 function aiPlaceholder(group: AiGroupInfo) {
   if (group.undecryptable) return '解不开，请重新填写'
   if (group.api_key_set) return `${group.api_key_masked ?? '已配置'}（留空不改）`
   // 百炼一串 key 同时管向量与精排：精排留空就沿用向量那组的（D-036）
-  if (group.kind === 'rerank') return '留空 = 沿用向量那组的 key'
+  if (group.key_from === 'embed_page') return '留空 = 沿用页面向量那组的 key'
+  if (group.key_from === 'embed_env') return '留空 = 沿用 .env 向量那组的 key'
+  // `.env` 里已经配好了：空框不代表"没配"，别让人以为要重填（D-039）
+  if (group.key_from === 'env') return '已配置（.env），留空不改'
   return '未配置，粘贴 key'
 }
 
@@ -341,8 +366,8 @@ onMounted(load)
     <div class="head second">
       <span class="title">模型接入</span>
       <span class="hint">
-        三组各自独立；密钥加密入库、只回显尾 4 位，留空 = 不改。同一家供应商时精排的 key
-        可以留空（沿用向量那组）。保存后立刻生效
+        页面值覆盖 .env；空框 = 跟随 .env（括号里就是会落到的值），就绪与否按生效值算。三组各自独立；
+        密钥加密入库、只回显尾 4 位，留空 = 不改。同一家供应商时精排的 key 可以留空（沿用向量那组）
       </span>
       <div class="spacer"></div>
       <el-button type="primary" size="small" :loading="aiSaving" @click="saveAi">
@@ -360,12 +385,15 @@ onMounted(load)
     />
 
     <el-table :data="aiGroups" border size="small">
-      <el-table-column label="用途" width="120">
+      <el-table-column label="用途" width="140">
         <template #default="{ row }">
           <div class="cfg-name">{{ row.label }}</div>
-          <el-tag :type="row.ready ? 'success' : 'info'" size="small">
-            {{ row.ready ? '已就绪' : '未就绪' }}
-          </el-tag>
+          <div class="ai-tags">
+            <el-tag :type="row.ready ? 'success' : 'info'" size="small">
+              {{ row.ready ? '已就绪' : '未就绪' }}
+            </el-tag>
+            <el-tag size="small" type="info" effect="plain">{{ aiSourceLabel(row) }}</el-tag>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="端点 base_url" min-width="240">
@@ -373,7 +401,7 @@ onMounted(load)
           <el-input
             v-model="aiDraft[row.kind].base_url"
             size="small"
-            placeholder="https://…/v1（精排填完整端点）"
+            :placeholder="aiEndpointPlaceholder(row)"
           />
         </template>
       </el-table-column>
@@ -390,7 +418,11 @@ onMounted(load)
       </el-table-column>
       <el-table-column label="模型名（云端）" min-width="150">
         <template #default="{ row }">
-          <el-input v-model="aiDraft[row.kind].model" size="small" />
+          <el-input
+            v-model="aiDraft[row.kind].model"
+            size="small"
+            :placeholder="aiModelPlaceholder(row)"
+          />
         </template>
       </el-table-column>
       <el-table-column label="操作" width="90">
@@ -492,6 +524,9 @@ onMounted(load)
 .title {
   font-size: 16px;
   font-weight: 600;
+  /* 提示文案一长，标题就被挤成两行（"模型接/入"）——标题不参与收缩 */
+  flex: none;
+  white-space: nowrap;
 }
 .hint {
   font-size: 12px;
@@ -522,6 +557,12 @@ onMounted(load)
 }
 .cfg-name {
   font-size: 13px;
+}
+.ai-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
 }
 .cfg-key {
   font-size: 12px;

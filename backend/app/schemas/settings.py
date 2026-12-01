@@ -102,7 +102,12 @@ class KbProvidersIn(BaseModel):
 
 
 class AiGroupOut(BaseModel):
-    """一组模型接入的回显。**密钥只有掩码，永远不回传明文**（D-029）。"""
+    """一组模型接入的回显。**密钥只有掩码，永远不回传明文**（D-029）。
+
+    页面值和 `.env` 值**分开给**（D-039）：`base_url` / `model` 是页面自己填的（输入框回显它，
+    没填就是空框），`env_*` 是 `.env` 那一份（页面空着时显示成"跟随 .env：xxx"）。
+    一行算不算就绪看 `ready`——它按**真正在跑的那份**算，不是"页面填全了没有"。
+    """
 
     kind: str
     label: str
@@ -113,6 +118,15 @@ class AiGroupOut(BaseModel):
     # 有密文但解不开 = 换过 EAW_SECRET_KEY，页面要提示"重新填写"
     undecryptable: bool
     ready: bool
+    # `.env` 一侧：端点 / 云端模型名 / 有没有密钥（密钥只给布尔）
+    env_base_url: str | None
+    env_model: str | None
+    env_key_set: bool
+    # 生效密钥从哪来：page=这组自己的 / embed_page=沿用页面向量组 /
+    # env=环境变量 / embed_env=沿用 .env 向量那组 / none=都没有
+    key_from: str
+    # 这一行的值从哪来：page / env / page+env / none
+    source: str
 
 
 class AiSecretsOut(BaseModel):

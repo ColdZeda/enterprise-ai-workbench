@@ -232,20 +232,30 @@ async def update_kb_providers(
 
 
 async def _ai_payload(session: AsyncSession) -> dict[str, Any]:
-    groups = await ai_config.read_all(session)
+    """三组的**生效视图**：页面值 + `.env` 兜底（D-039）。
+
+    只回页面值的话，`.env` 配好、页面没存过时会显示"未就绪"，而同屏档位卡写着"云端生效"——
+    管理员照着这张表重填一遍，就把页面值写进库、从此压住 `.env`。
+    """
+    views = await ai_config.read_views(session)
     return AiSecretsOut(
         groups=[
             AiGroupOut(
                 kind=kind,
                 label=ai_config.KIND_LABELS.get(kind, kind),
-                base_url=group.base_url,
-                model=group.model,
-                api_key_set=group.api_key_set,
-                api_key_masked=group.api_key_masked,
-                undecryptable=group.undecryptable,
-                ready=group.ready,
+                base_url=view.page.base_url,
+                model=view.page.model,
+                api_key_set=view.page.api_key_set,
+                api_key_masked=view.page.api_key_masked,
+                undecryptable=view.page.undecryptable,
+                ready=view.ready,
+                env_base_url=view.env_base_url,
+                env_model=view.env_model,
+                env_key_set=view.env_key_set,
+                key_from=view.key_from,
+                source=view.source,
             )
-            for kind, group in groups.items()
+            for kind, view in views.items()
         ],
         embed_dim=get_settings().embed_dim,
     ).model_dump()
@@ -313,7 +323,9 @@ async def probe_ai_secret(
     （dev 要连本机 ollama / 内网 vLLM），dev 与 prod 同一套规则。
     """
     principal.require_super()
-    stored = await ai_config.read_group_with_inherit(session, payload.kind)
+    # 兜底值取**生效**配置（页面 + `.env` + 精排 key 继承），否则 `.env` 配好时点测试
+    # 会得到"还没填端点"，与同屏的"云端生效"自相矛盾（D-039）
+    stored = await ai_config.read_effective_group(session, payload.kind)
     merged = ai_config.GroupConfig(
         base_url=(payload.base_url or "").strip() or stored.base_url,
         api_key=(payload.api_key or "").strip() or stored.api_key,
