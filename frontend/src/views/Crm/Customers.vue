@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   ElButton,
   ElCard,
@@ -30,6 +30,19 @@ import {
   updateCrmCustomerApi
 } from '@/api/crm'
 import type { CrmCustomerDetail, CrmCustomerInfo, CrmStat } from '@/api/crm'
+import { DataIO } from '@/components/DataIO'
+import { useUserStore } from '@/store/modules/user'
+
+const userStore = useUserStore()
+/** 页面准入是 `crm:customer` 或 `crm:public`（公海也能进），导入导出只认前者 */
+const canImport = computed(() => userStore.hasMenu('crm:customer'))
+/** 导出跟着页面上的筛选走：现在看到什么就导出什么 */
+const exportParams = () => ({
+  keyword: keyword.value || undefined,
+  grade: grade.value || undefined
+})
+const importHint =
+  '必填：客户名称；等级填 A/B/C/D，留空默认 C。列请用下载的模板，改名、加列都会被拒。'
 
 const loading = ref(false)
 const rows = ref<CrmCustomerInfo[]>([])
@@ -88,6 +101,11 @@ async function loadList() {
 async function loadStat() {
   const res = await crmStatApi()
   stat.value = res.data ?? null
+}
+
+/** 导入完成后列表和顶上那三个数字都要重算，只刷列表会留下"手头客户 2"这种旧数 */
+async function onImported() {
+  await Promise.allSettled([loadList(), loadStat()])
 }
 
 function openCreate() {
@@ -192,7 +210,16 @@ onMounted(async () => {
             >公海 <b>{{ stat?.public ?? 0 }}</b></span
           >
         </div>
-        <el-button type="primary" @click="openCreate">新建客户</el-button>
+        <div class="head-actions">
+          <DataIO
+            v-if="canImport"
+            kind="customer"
+            :export-params="exportParams"
+            :hint="importHint"
+            @imported="onImported"
+          />
+          <el-button type="primary" @click="openCreate">新建客户</el-button>
+        </div>
       </div>
 
       <div class="filters">
@@ -349,6 +376,11 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 .stats span {
   margin-right: 18px;

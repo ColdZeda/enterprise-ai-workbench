@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElBadge, ElButton, ElEmpty, ElPopover, ElScrollbar, ElTag, ElTooltip } from 'element-plus'
 import { Icon } from '@/components/Icon'
 import dayjs from 'dayjs'
@@ -22,6 +23,7 @@ const unread = ref(0)
 const notices = ref<NoticeInfo[]>([])
 const loading = ref(false)
 const open = ref(false)
+const router = useRouter()
 
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -83,11 +85,20 @@ const markAll = async () => {
 onMounted(async () => {
   await loadUnread()
   timer = setInterval(loadUnread, 60_000)
+  // 消息中心读过之后立刻刷角标，不用干等这一分钟的轮询
+  window.addEventListener('eaw:notice-read', loadUnread)
 })
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
+  window.removeEventListener('eaw:notice-read', loadUnread)
 })
+
+/** 去消息中心整页：这是"菜单外"那一页的唯一入口 */
+const goAll = () => {
+  open.value = false
+  router.push('/notice/index')
+}
 </script>
 
 <template>
@@ -112,9 +123,12 @@ onBeforeUnmount(() => {
 
     <div class="notice-bell__head">
       <span>站内消息</span>
-      <ElButton link type="primary" size="small" :disabled="unread === 0" @click="markAll">
-        全部已读
-      </ElButton>
+      <span class="notice-bell__ops">
+        <ElButton link type="primary" size="small" @click="goAll">查看全部</ElButton>
+        <ElButton link type="primary" size="small" :disabled="unread === 0" @click="markAll">
+          全部已读
+        </ElButton>
+      </span>
     </div>
 
     <ElEmpty v-if="!loading && notices.length === 0" description="暂时没有消息" :image-size="60" />
@@ -162,6 +176,12 @@ onBeforeUnmount(() => {
     margin-bottom: 4px;
     font-weight: 600;
     border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  &__ops {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
   }
 
   &__list {

@@ -9,6 +9,7 @@ from app.api.v1 import (
     assistant,
     auth,
     crm,
+    data_io,
     finance,
     inventory,
     kb,
@@ -42,3 +43,4 @@ api_router.include_router(risk.router, prefix="/risk", tags=["risk"])
 api_router.include_router(agent.router, prefix="/agent", tags=["agent"])
 api_router.include_router(notice.router, prefix="/notice", tags=["notice"])
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
+api_router.include_router(data_io.router, prefix="/io", tags=["data-io"])

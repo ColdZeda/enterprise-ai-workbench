@@ -68,6 +68,30 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
     ]
   },
   {
+    // 消息中心：**菜单外**（plan §1.3 原话）。消息是"登录用户看自己的"，
+    // 不挂菜单码；侧栏不出现，入口是顶栏铃铛的「查看全部」。
+    path: '/notice',
+    component: Layout,
+    redirect: '/notice/index',
+    name: 'Notice',
+    meta: {
+      title: '站内消息',
+      hidden: true,
+      canTo: true
+    },
+    children: [
+      {
+        path: 'index',
+        component: () => import('@/views/Notice/Index.vue'),
+        name: 'NoticeIndex',
+        meta: {
+          title: '站内消息',
+          icon: 'vi-ant-design:bell-outlined'
+        }
+      }
+    ]
+  },
+  {
     path: '/404',
     component: () => import('@/views/Error/404.vue'),
     name: 'NoFind',

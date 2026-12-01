@@ -14,6 +14,18 @@ import {
 import dayjs from 'dayjs'
 import { listItemsApi, type ItemInfo } from '@/api/masterdata'
 import { listMovementsApi, type MovementInfo } from '@/api/inventory'
+import { DataIO } from '@/components/DataIO'
+import { useUserStore } from '@/store/modules/user'
+
+const userStore = useUserStore()
+/** 页面准入是 `inv:stock`，导入导出跟的是主数据的 `md:item`——两个码，不借 */
+const canImport = computed(() => userStore.hasMenu('md:item'))
+const exportParams = () => ({
+  keyword: keyword.value.trim() || undefined,
+  below_safety: onlyBelow.value || undefined
+})
+const importHint =
+  '必填：物料编码、物料名称；编码只能含字母 / 数字 / 下划线 / 连字符。库存数量不在此表内（只能由收货、撤销累加）。'
 
 const loading = ref(false)
 const keyword = ref('')
@@ -108,11 +120,20 @@ const typeLabel = (type: string) => TYPE_LABEL[type] ?? type
         <ElSwitch v-model="onlyBelow" active-text="只看低于安全线" @change="search" />
         <ElButton size="small" @click="search">查询</ElButton>
       </div>
-      <span class="stock__tip">
-        本页有
-        <b class="stock__warn">{{ belowCount }}</b>
-        个物料低于安全线；库存由收货/撤销的流水累加，不直接改
-      </span>
+      <div class="stock__actions">
+        <DataIO
+          v-if="canImport"
+          kind="item"
+          :export-params="exportParams"
+          :hint="importHint"
+          @imported="load"
+        />
+        <span class="stock__tip">
+          本页有
+          <b class="stock__warn">{{ belowCount }}</b>
+          个物料低于安全线；库存由收货/撤销的流水累加，不直接改
+        </span>
+      </div>
     </div>
 
     <ElTable v-loading="loading" :data="rows" size="default" border @row-click="openMovements">
@@ -218,6 +239,13 @@ const typeLabel = (type: string) => TYPE_LABEL[type] ?? type
 
   &__filters {
     display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
   }
