@@ -77,7 +77,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（353 passed，约 5 分钟；`-m "not db"` 不连库。知识库相关 104 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（**356** passed，约 5 分钟；`-m "not db"` 不连库。**用例一律不读开发者 `.env`**，见 §6 #11） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
@@ -134,6 +134,7 @@
 | 8 | **只有正面路径的自测** | 点了成功路径就算过，失败分支（409/403/超额）靠测试兜着才发现交互不对 | 每个新页面至少手动点一次失败路径，看提示是否人话、状态是否回到真实值 |
 | 9 | **拿比 CI 松的命令当门禁** | ① 本地跑 `ruff check app tests` 就宣布"门禁过了"，CI 跑的是 `ruff check .`——`scripts/` 里 4 个问题（I001/UP009/F841）从未被发现。CI 从 `37e0b74` 起连红 **10 次**，我却在 STATUS 里写"双 job 全绿"。② 2026-12-02 **同一天两次**：跑过门禁之后又改了同一个文件（一次删了个 import、一次新建了测试文件），提交时没重跑，CI 分别红在 `ruff lint` 与 `ruff format 检查` | 提交前把 `ci.yml` 里的命令**原样抄**下来跑一遍；门禁命令不许自己缩范围，要改就改 `ci.yml` 并同步文档。**顺序也重要：最后一行代码写完之后再跑，别在"准备写文档"的时候跑**——文档改得再多也不影响 eslint/ruff，但代码会 |
 | 10 | **加新表只改模型和迁移，忘了另外两处** | 4A 加 `sys_config` / `sys_oper_log` 时忘了在 `app/models/__init__.py` import：结果 `Base.metadata` 里没有这两张表 → `reset_demo.py` 只打印"清空 32 张表"（实际已 34 张），`sys_config` 的旧行留在了库里；`tests/conftest.py` 的 `_ALL_TABLES` 若也漏，就是"上一个用例的数据打翻下一个用例"（§5 #3 那个老坑） | 加表**固定三处一起改**：① 模型文件 ② `app/models/__init__.py` 的 import + `__all__` ③ `tests/conftest.py` 的 `_ALL_TABLES`。改完立刻跑一次 `reset_demo.py --yes`，**看它打印的张数对不对** —— 那是唯一能在 10 秒内验到"三处都同步了"的手段 |
+| 11 | **用例悄悄依赖本机 `.env`** | 2026-12-02 **一天两次**：① `.env` 一填上真 DeepSeek key，`test_gateway_without_endpoint_degrades` 这类"没有端点所以降级"的用例真的发了请求，一次红 6 条；② 把 `.env` 的档位改成 `remote` 之后，`test_provider_off_marks_document_disabled` 又红——它要的是"没配 provider 时的原因文本"，而 `.env` 让生效档变成 remote 不可用，文案换了。**CI 没有 `.env`，所以这个依赖永远发现不了**，只有本地填了 key 才炸 | 测试里的外部配置**一律显式压回默认值**：`tests/conftest.py` 的 `_no_real_model_endpoints`（autouse）把 AI 三组的端点 / 密钥 / 档位 / 模型都设成 `Settings` 的默认值。以后新增"会读 `.env` 的配置项"，**同步往 `_AI_ENV_DEFAULTS` 里加一行**——不然就是本地和 CI 跑两套行为 |
 
 一旦出现这两种情况，**先停手**：同一类错当天第二次，或者改完没跑验证就往下写。
 停手时做的事：跑一遍门禁 → 把这条补进 §5 / §6 → 再继续。

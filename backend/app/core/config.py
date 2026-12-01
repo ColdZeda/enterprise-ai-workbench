@@ -87,7 +87,9 @@ class Settings(BaseSettings):
     embed_base_url: str | None = None
     embed_api_key: str | None = None
     embed_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
-    embed_batch_size: int = Field(default=16, ge=1, le=64)
+    # 单次请求塞几段文本。**默认 10**：百炼的同步 `/embeddings` 一次最多 10 条
+    # （数组超了直接 400）。local 档没有这个限制，10 只是稍慢一点，不值得为它分两套默认值。
+    embed_batch_size: int = Field(default=10, ge=1, le=64)
     # 请求体里是否带 `dimensions`。OpenAI 与百炼都支持，老网关可能不认，故默认不发。
     embed_send_dimensions: bool = False
 

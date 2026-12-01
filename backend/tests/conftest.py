@@ -9,9 +9,10 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
+from app.core.config import reset_settings_cache
 from app.core.db import dispose_engine, session_scope
 from app.main import create_app
 from app.seed import DEMO_PASSWORD, seed_demo_data
@@ -20,6 +21,46 @@ from app.services.settings import clear_cache as clear_config_cache
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+
+# AI 三组：测试里一律压回 Settings 的默认值（= CI 上没有 `.env` 时的样子），见下面的 autouse 夹具
+_AI_ENV_DEFAULTS = {
+    "EAW_LLM_BASE_URL": "",
+    "EAW_LLM_API_KEY": "",
+    "EAW_LLM_MODEL": "gpt-4o-mini",
+    "EAW_EMBED_PROVIDER": "off",
+    "EAW_EMBED_MODEL": "bge-m3",
+    "EAW_EMBED_DIM": "1024",
+    "EAW_EMBED_BATCH_SIZE": "10",
+    "EAW_EMBED_SEND_DIMENSIONS": "false",
+    "EAW_EMBED_BASE_URL": "",
+    "EAW_EMBED_API_KEY": "",
+    "EAW_RERANK_PROVIDER": "off",
+    "EAW_RERANK_MODEL": "bge-reranker-v2-m3",
+    "EAW_RERANK_TOP_N": "10",
+    "EAW_RERANK_BASE_URL": "",
+    "EAW_RERANK_API_KEY": "",
+}
+
+
+@pytest.fixture(autouse=True)
+def _no_real_model_endpoints(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """测试**绝不打真模型**，也**不读开发者 `.env` 里的模型设置**。
+
+    2026-12-02 连踩两次：
+    ① dev 的 `backend/.env` 一填上真 key，`test_gateway_without_endpoint_degrades` 这类用例
+       就真的去请求了 DeepSeek——它断言"没有端点所以降级"，实际拿回了回答；
+    ② 把 `.env` 的档位改成 `remote` 之后，`test_provider_off_marks_document_disabled` 又红了：
+       它要求"没配 provider 时的原因文本"，而 `.env` 让生效档变成 remote 又不可用，原因文本换了。
+
+    两次都是同一个病根：**用例在悄悄依赖开发者本机 `.env`**，而 CI 没有这个文件。
+    所以这里把三组显式压回 `Settings` 的默认值（优先级高于 `.env`），本地与 CI 才是同一套行为。
+    需要端点的用例照旧在用例体里 `monkeypatch.setenv`——后设的赢。
+    """
+    for key, value in _AI_ENV_DEFAULTS.items():
+        monkeypatch.setenv(key, value)
+    reset_settings_cache()
+    yield
+    reset_settings_cache()
 
 
 @pytest.fixture(scope="session")

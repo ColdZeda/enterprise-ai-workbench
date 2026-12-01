@@ -97,6 +97,8 @@ function syncAiDraft(groups: AiGroupInfo[]) {
 function aiPlaceholder(group: AiGroupInfo) {
   if (group.undecryptable) return '解不开，请重新填写'
   if (group.api_key_set) return `${group.api_key_masked ?? '已配置'}（留空不改）`
+  // 百炼一串 key 同时管向量与精排：精排留空就沿用向量那组的（D-036）
+  if (group.kind === 'rerank') return '留空 = 沿用向量那组的 key'
   return '未配置，粘贴 key'
 }
 
@@ -339,7 +341,8 @@ onMounted(load)
     <div class="head second">
       <span class="title">模型接入</span>
       <span class="hint">
-        三组各自独立；密钥加密入库、只回显尾 4 位，留空 = 不改。保存后立刻生效
+        三组各自独立；密钥加密入库、只回显尾 4 位，留空 = 不改。同一家供应商时精排的 key
+        可以留空（沿用向量那组）。保存后立刻生效
       </span>
       <div class="spacer"></div>
       <el-button type="primary" size="small" :loading="aiSaving" @click="saveAi">

@@ -285,7 +285,8 @@ async def test_remote_reranker_parses_unordered_results() -> None:
     body = seen["body"]
     assert isinstance(body, dict)
     assert body["input"] == {"query": "谁审批", "documents": ["甲", "乙", "丙"]}
-    assert body["parameters"] == {"return_documents": False, "top_n": 3}
+    # qwen3.7-text-rerank 不支持 return_documents，发了可能 400 → 只发 top_n
+    assert body["parameters"] == {"top_n": 3}
 
 
 async def test_remote_reranker_requires_endpoint() -> None:

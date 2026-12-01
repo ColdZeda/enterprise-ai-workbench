@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 import httpx
@@ -129,6 +129,44 @@ def apply(conf: Settings, groups: dict[str, GroupConfig]) -> Settings:
     return conf.model_copy(update=update) if update else conf
 
 
+def inherit_rerank_key(conf: Settings) -> Settings:
+    """精排没配密钥时**沿用向量那组的**。
+
+    同一个供应商（百炼）一串 key 同时管向量与精排，让人把它粘两遍既蠢又容易粘错
+    （2026-12 用户的反馈原话是"一个 key 可以同时请求到两种"）。
+    **只继承 `api_key`**，不继承端点和模型名：
+    - 端点是两条不同的路径（向量是 `.../compatible-mode/v1` + 代码拼 `/embeddings`，
+      精排是完整的 `.../services/rerank/text-rerank/text-rerank`）；
+    - 模型名一个是向量模型、一个是精排模型，永远不可能相同。
+
+    两组各自填了就以各自为准（`.env` 与页面都是这个顺序，因为都在这之前套完了）。
+    """
+    if conf.rerank_api_key or not conf.embed_api_key:
+        return conf
+    return conf.model_copy(update={"rerank_api_key": conf.embed_api_key})
+
+
+async def read_group_with_inherit(
+    session: AsyncSession, kind: str, *, conf: Settings | None = None
+) -> GroupConfig:
+    """给"连通性测试"用：精排的 key 留空时，拿向量那组的来测。
+
+    不然页面会出现"向量那组明明能用、精排却说我还没填密钥"的自相矛盾。
+    """
+    group = await read_group(session, kind, conf=conf)
+    if kind != "rerank" or group.api_key:
+        return group
+    embed = await read_group(session, "embed", conf=conf)
+    if not embed.api_key:
+        return group
+    return replace(
+        group,
+        api_key=embed.api_key,
+        api_key_set=True,
+        api_key_masked=embed.api_key_masked,
+    )
+
+
 async def save_group(
     session: AsyncSession,
     *,
@@ -192,11 +230,12 @@ def _build_probe(kind: str, *, url: str, api_key: str, model: str) -> tuple[str,
         )
     if kind == "embed":
         return f"{base}/embeddings", {"model": model, "input": ["ping"]}
-    # 精排：`base_url` 本身就是**完整端点**（见 app/kb/rerank.py 的说明）
+    # 精排：`base_url` 本身就是**完整端点**（见 app/kb/rerank.py 的说明）。
+    # 同样不发 `return_documents`——qwen3.7-text-rerank 不支持（2026-12 实测口径）
     return url, {
         "model": model,
         "input": {"query": "ping", "documents": ["ping", "pong"]},
-        "parameters": {"return_documents": False, "top_n": 1},
+        "parameters": {"top_n": 1},
     }
 
 

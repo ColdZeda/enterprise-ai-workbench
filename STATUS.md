@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 353 passed，约 5 分钟
+   uv run pytest                                  # 全量 356 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -40,7 +40,7 @@
 - `docs/phases/phase4-1.md`：**期四补丁五块全落地**——A 配置落点 / B 检索档位可切 / C 旧向量处置 /
   D 密钥页 / **E 组织管理**（员工 / 部门 / 角色三页，写操作仅超管，复用 `system:user|dept|role`）。
   决策见 `plan-changes.md` **D-025 ~ D-034**
-- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **353 passed**
+- ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **356 passed**
   （期四补丁 B 加 9 条、C 加 6 条、D 加 16 条、E 加 3 条）
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
@@ -104,9 +104,11 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
   B 检索档位页面可切（`app/kb/providers.py` 唯一解析点，页面设置覆盖 `.env`，能力检测不发请求）·
   C 旧向量处置（`vector_status` 第 4 档「未启用」+ 迁移 `0013` + 全部重灌）·
   D 模型密钥页（HKDF→Fernet 加密存库、write-only 掩码、连通性测试三条限制）·
-  E 组织管理三页（员工 / 部门 / 角色，写操作仅超管）。**决策 D-025 ~ D-035**，
-  **2026-12-02 已上线**（两个镜像重建、`0013` 跑过、smoke 五项全过）
-- **24 → 38 张业务表、30 个菜单码、353 个测试全绿**，ruff / mypy strict（126 文件）干净；
+  E 组织管理三页（员工 / 部门 / 角色，写操作仅超管）。**决策 D-025 ~ D-036**，
+  **2026-12-02 已上线**（两个镜像重建、`0013` 跑过、smoke 五项全过）；
+  同日夜把模型换成在售的 `deepseek-flash` / `qwen3.7-text-embedding-flash` / `qwen3.7-text-rerank`，
+  并让精排 key 留空即沿用向量那串（D-036），**`remote` 档已真跑通**
+- **24 → 38 张业务表、30 个菜单码、356 个测试全绿**，ruff / mypy strict（126 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
@@ -264,10 +266,15 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
 
 **没有硬卡点**（远程仓库、CI 双 job、备份演练、期四补丁上线都闭环），但有 **2 件待办**，按优先级：
 
-1. **门槛里两条没做完的验收**（见 `docs/phases/phase4-1.md` 门槛的两个 ⚠️）：
-   - `remote` 三档（`off→remote`、`remote→local`、`local 不可用→退 remote`）**要真 key**，
-     用户说自己填；填完在页面上点一次、留截图即可；
-   - 组织管理**换账号登录看菜单变化**（改了采购角色菜单码，但没以 `buyer01` 重登确认侧栏多出「库存预警」）。
+1. **门槛里两条没做完的验收**（见 `docs/phases/phase4-1.md` 门槛）：
+   - ✅ **`off → remote` / `remote → local` 已验**（2026-12-02 03:0x，dev，用户填了 DeepSeek + 百炼 key）：
+     6 篇用 `qwen3.7-text-embedding-flash` 重灌、指纹 `remote:qwen3.7-text-embedding-flash`；
+     切 `off` 后 6 篇仍是「已向量化」，切回 `remote` 立刻可用；切 `local` 后变「过期 6」并黄条提示。
+     还跑了一句真问答：命中 1 条、`0.665`（阈值 0.5）、引《采购管理办法》第三章。证据在
+     `docs/evidence/phase4-1/g-*.png`。
+   - ⚠️ **`local 不可用 → 退 remote` 仍未验**：要一台没装 torch 的机器（= 服务器），
+     而服务器的百炼 key 还空着。填了服务器 `.env` 后 `docker compose up -d --force-recreate api` 就能补。
+   - ⚠️ 组织管理**换账号登录看菜单变化**（改了采购角色菜单码，但没以 `buyer01` 重登确认侧栏多出「库存预警」）。
 2. **待用户确认**：E 新增的 `GET /org/menus`（只读，30 码 + 中文名）。按 `AGENTS.md` §1.2
    属于"新增接口"，已在报告里报备；若不要，可撤掉并改成前端维护清单。
 
@@ -391,7 +398,7 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**353 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**356 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |

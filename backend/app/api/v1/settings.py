@@ -311,7 +311,7 @@ async def probe_ai_secret(
     （dev 要连本机 ollama / 内网 vLLM），dev 与 prod 同一套规则。
     """
     principal.require_super()
-    stored = await ai_config.read_group(session, payload.kind)
+    stored = await ai_config.read_group_with_inherit(session, payload.kind)
     merged = ai_config.GroupConfig(
         base_url=(payload.base_url or "").strip() or stored.base_url,
         api_key=(payload.api_key or "").strip() or stored.api_key,

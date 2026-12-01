@@ -142,7 +142,10 @@ class RemoteReranker:
         payload: dict[str, Any] = {
             "model": self.name,
             "input": {"query": query, "documents": list(docs)},
-            "parameters": {"return_documents": False, "top_n": len(docs)},
+            # **不发 `return_documents`**：百炼文档里这个参数只对 gte-rerank-v2 / qwen3-rerank /
+            # qwen3-vl-rerank 有效，**qwen3.7-text-rerank 不支持**（发了可能直接 400）。
+            # 我们只要分数，本来也不需要原文回传。
+            "parameters": {"top_n": len(docs)},
         }
         try:
             response = await self._post(payload)

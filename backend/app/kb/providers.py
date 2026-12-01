@@ -199,6 +199,8 @@ async def resolve(session: AsyncSession, settings: Settings | None = None) -> Ef
     """
     conf = settings or get_settings()
     conf = ai_config.apply(conf, await ai_config.read_all(session, conf=conf))
+    # 精排 key 留空 = 用向量那组的（同一串百炼 key 管两种，D-036）
+    conf = ai_config.inherit_rerank_key(conf)
 
     page_embed = _normalise_choice(await config_service.get_raw(session, CONFIG_EMBED_PROVIDER))
     page_rerank = _normalise_choice(await config_service.get_raw(session, CONFIG_RERANK_PROVIDER))

@@ -1652,6 +1652,62 @@ D-029 原本就写的是"迁移 0013 同一条"。这一列 D 才开始用，但
 补上 `· 未启用 N`（`unavailable > 0` 才显示）。dev 库里 `done=6`，这个空档在本地一直没露头——
 又是一次"编译过 / 本地跑过不等于看过真页面"（`AGENTS.md` §6 #5）。
 
+## D-036 · 模型接入：只继承 key、换成在售的模型名（2026-12-02）
+
+**触发**：用户填 key 时提了两件事——① 向量与精排是同一串百炼 key，"没必要分两个"；
+② 要用的模型是 `qwen3.7-text-embedding-flash` / `qwen3.7-text-rerank`。两条都核过官方文档才动手。
+
+### D-036.1 只继承 `api_key`，不继承端点与模型名
+
+`ai_config.inherit_rerank_key()`：精排 key 留空时用向量那组的。
+
+- **为什么只借 key**：端点是两条不同的路径（向量 `.../compatible-mode/v1` + 代码拼 `/embeddings`；
+  精排是完整的 `.../services/rerank/text-rerank/text-rerank`），模型名一个向量一个精排，
+  永远不可能相同。整组"借"过来只会借错。
+- **显式填了就以精排自己的为准**：继承是兜底，不是覆盖（`test_explicit_rerank_key_wins_over_embed_key`）。
+- **两组都没有时不许"借"出一个空串冒充就绪**（`test_both_keys_missing_still_reports_not_ready`）。
+- **连通性测试同一口径**（`read_group_with_inherit()`）：否则页面会出现
+  "向量那组明明能用、点精排的测试却说我还没填密钥"这种自相矛盾。
+
+### D-036.2 三个模型名一起换掉
+
+| 组 | 之前 | 现在 | 依据 |
+|---|---|---|---|
+| 对话 | `deepseek-chat` | **`deepseek-flash`** | 实测 `GET /models` 只回 `deepseek-flash` 与 `deepseek-v4-pro`；`deepseek-chat` / `deepseek-reasoner` 是弃用别名（官方标注 2026-07-24 移除） |
+| 向量 | `text-embedding-v3` | **`qwen3.7-text-embedding-flash`** | 默认 1024 维，与 `kb_chunk.embedding = vector(1024)` 一致 → **不用写迁移、不用换维度** |
+| 精排 | `gte-rerank-v2` | **`qwen3.7-text-rerank`** | ⚠️ `gte-rerank-v2` **已于 2026-05-30 下线**，线上继续用它直接报错 |
+
+### D-036.3 顺手修的两个形状问题（不修就会 400）
+
+1. **精排不再发 `return_documents`**：百炼文档写明这个参数只对 `gte-rerank-v2` / `qwen3-rerank` /
+   `qwen3-vl-rerank` 有效，`qwen3.7-text-rerank` **不支持**。我们只要分数，本来也不需要原文回传；
+   连通性测试的探针 payload 同步改掉。
+2. **`EAW_EMBED_BATCH_SIZE` 默认 16 → 10**：百炼同步 `/embeddings` 一次最多 **10 条**文本，
+   超了直接 400。入库按这个值分批（`services/kb.py`），所以它不只是"性能参数"。
+
+### D-036.4 DeepSeek 默认带「思考」，不算 bug 但要知道
+
+`deepseek-flash` 默认开思考模式。同一句提问实测：
+
+| 设置 | 耗时 | completion tokens | 其中 reasoning |
+|---|---|---|---|
+| `max_tokens=800`（现状） | 1865 ms | 148 | 102 |
+| `max_tokens=800` + `reasoning_effort=none` | 970 ms | 63 | 0 |
+
+`EAW_LLM_MAX_TOKENS` 默认 800 够用（正常回答 150 上下），所以**这次不改代码**；
+但"回答很短却要 1.8 秒"是这个原因，别当成网络慢。真要快，将来给网关加
+`reasoning_effort` 透传即可（属于新开关，不在本期）。
+
+### D-036.5 用例不再读开发者 `.env`；测试 353 → 356
+
+填上真 key 之后本地 `pytest` 一次红 6 条，把档位改成 `remote` 又红 1 条——**用例在悄悄依赖
+开发者本机的 `.env`**，而 CI 没有这个文件。修法在 `tests/conftest.py` 加 autouse 夹具
+`_no_real_model_endpoints`，把三组的端点 / 密钥 / 档位 / 模型都压回 `Settings` 的默认值
+（= CI 的样子）。以后新增"会读 `.env` 的配置项"，同步往 `_AI_ENV_DEFAULTS` 加一行。
+根因写进 `AGENTS.md` §6 #11。
+
+新增 3 条用例（继承 key 的两条 + 都没 key 时不许冒充就绪），全库 **353 → 356**。
+
 
 
 

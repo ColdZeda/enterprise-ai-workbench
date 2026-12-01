@@ -276,3 +276,61 @@ async def test_runtime_counts_stale_vectors(
     assert vector["total"] == 2
     assert vector["done"] == 1
     assert vector["stale"] == 1
+
+
+async def test_rerank_key_falls_back_to_embed_key() -> None:
+    """精排 key 留空 = 沿用向量那组的（D-036）。
+
+    百炼一串 key 同时管向量与精排；让人粘两遍既蠢又容易粘错。
+    **只继承 key**：端点（`/compatible-mode/v1` vs 完整 rerank 端点）与模型名都不一样。
+    """
+    conf = _conf(
+        embed_provider="remote",
+        embed_base_url="https://dashscope.test/compatible-mode/v1",
+        embed_api_key="sk-embed",
+        rerank_provider="remote",
+        rerank_base_url="https://dashscope.test/services/rerank/text-rerank/text-rerank",
+        rerank_api_key=None,
+    )
+    async with session_scope() as session:
+        eff = await providers.resolve(session, conf)
+
+    assert eff.settings.rerank_api_key == "sk-embed"
+    # 端点与模型名不跟着借
+    assert eff.settings.rerank_base_url == conf.rerank_base_url
+    assert eff.settings.rerank_model == "probe-rerank"
+    # 借到之后精排算"就绪"，否则页面会说"端点或密钥没配全"
+    assert eff.rerank.effective == "remote"
+    assert eff.rerank.available is True
+    assert eff.rerank.ready_reason is None
+
+
+async def test_explicit_rerank_key_wins_over_embed_key() -> None:
+    """两处都填了就以精排自己的为准——继承只是兜底，不是覆盖。"""
+    conf = _conf(
+        embed_api_key="sk-embed",
+        rerank_provider="remote",
+        rerank_base_url="https://dashscope.test/services/rerank/text-rerank/text-rerank",
+        rerank_api_key="sk-rerank",
+    )
+    async with session_scope() as session:
+        eff = await providers.resolve(session, conf)
+
+    assert eff.settings.rerank_api_key == "sk-rerank"
+    assert eff.rerank.available is True
+
+
+async def test_both_keys_missing_still_reports_not_ready() -> None:
+    """两组都没 key 时**不能**借出一个空字符串来冒充就绪。"""
+    conf = _conf(
+        embed_api_key=None,
+        rerank_provider="remote",
+        rerank_base_url="https://dashscope.test/services/rerank/text-rerank/text-rerank",
+        rerank_api_key=None,
+    )
+    async with session_scope() as session:
+        eff = await providers.resolve(session, conf)
+
+    assert eff.settings.rerank_api_key is None
+    assert eff.rerank.available is False
+    assert eff.rerank.ready_reason is not None

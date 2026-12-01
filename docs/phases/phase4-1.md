@@ -110,10 +110,10 @@
 
 ## 门槛
 
-- [ ] **切档真跑一遍**：`off → remote`、`remote → local`（dev）、`local 不可用 → 自动退 remote`，
-      每种都留下"当前生效 + 来源 + 降级原因"的截图
-      ⚠️ 只做到 `local ↔ off`（B 的两张截图）与"local 不可用→退 off"。
-      **`remote` 那三种跑不了：手上没有真 key**，等用户填了 key 再补（用户说过 dev 演示、自己填）。
+- [x] **切档真跑一遍**：`off → remote`、`remote → local`（dev）**已验**，
+      每种都留下"当前生效 + 来源 + 降级原因"的截图；`local 不可用 → 自动退 remote` **仍未验**
+      —— 那要一台没装 torch 的机器（服务器），而服务器的百炼 key 还没填。
+      另外，`remote` 档的真问答也跑了（见下方「上线后补验」）。
 - [x] 切档后旧向量**真的不参与检索**（用例断言），重灌后恢复
       —— `test_search_only_uses_matching_fingerprint` 钉住"只认同指纹的块"；「全部重灌」实测 6 篇 31.7 s
 - [x] 密钥：加密入库（库里看不到明文）、页面只回显尾号、留空不覆盖、审计不含值
@@ -126,8 +126,8 @@
 - [x] 门禁六条全绿（`ruff check .` / `format --check .` / `mypy app` / `pytest` / `pnpm ts:check` / `pnpm build`）
 - [x] CI 双 job 绿；文档与 STATUS 同步
 
-> 门槛里的两个 ⚠️ 就是这一期**没做完的验收项**，不是"以后再说"：`remote` 三档要真 key、
-> 组织管理要换账号验菜单。都记在 `STATUS.md` 的「卡点」里，下一轮先补这两条再谈封口。
+> 仅剩的一条 ⚠️ 是「`local` 不可用 → 自动退 `remote`」：要一台没装 torch 的机器（服务器），
+> 而服务器的百炼 key 还没填。其余门槛都已有证据；`remote` 档的真问答见下方「上线后补验」。
 
 ## 证据
 
@@ -232,3 +232,40 @@ POST /api/v1/org/depts            -> 200   新建「质检部 · QC」
 成块的 9 行（三组各自的 base_url / api_key / model），行首注释写明"删掉 `# ` 再填值"。
 服务器上改完 `docker compose up -d --force-recreate api` 生效；**更省事的做法是在页面
 「设置 → 模型接入」填**：页面值覆盖 `.env`（D-027），不用 ssh、不用重启，而且 `reset_demo` 不会冲掉（D-033.4）。
+
+**模型名换成在售的，并让一串 key 管两种能力**（`plan-changes.md` D-036）：
+
+- 对话 `deepseek-flash`（实测 `GET /models` 只回 `deepseek-flash` / `deepseek-v4-pro`）；
+  向量 `qwen3.7-text-embedding-flash`（默认 1024 维，与 `vector(1024)` 一致，**不用迁移**）；
+  精排 `qwen3.7-text-rerank`（`gte-rerank-v2` 已于 2026-05-30 下线，不能再用）。
+- **精排 key 留空 = 沿用向量那组的**：只继承 key，端点是两条不同路径、模型名也不同，
+  所以不整组借。连通性测试同一口径，免得"向量能用、精排说我还没填 key"。
+- 顺手修了两个会 400 的形状：精排不再发 `return_documents`（`qwen3.7-text-rerank` 不支持）；
+  `EAW_EMBED_BATCH_SIZE` 默认 16 → **10**（百炼同步 `/embeddings` 一次最多 10 条）。
+
+### 上线后补验 · `remote` 档真跑（2026-12-02 03:0x，dev）
+
+用户把 DeepSeek 与百炼两串 key 填进 `backend/.env`（向量那串同时给精排用），重启后端后实测：
+
+| 截图 / 命令 | 说明 |
+|---|---|
+| `g-remote-runtime.png` | 档位卡：向量与精排都「云端接口」、来源「环境变量」；向量模型 `qwen3.7-text-embedding-flash（1024 维）`、精排 `qwen3.7-text-rerank`；统计 **共 6 篇 · 已向量化 6**、指纹 `remote:qwen3.7-text-embedding-flash`（= 6 篇是**用百炼重灌出来的**，不是本地那批） |
+| `g-embed-off-page.png` | 把向量档切到 `off`：生效「关闭」、来源「页面设置」，统计旁注明「当前档位为 off，历史向量不参与检索」——**6 篇状态仍是已向量化**，切档不回改历史（D-028） |
+| `g-off-to-remote.png` | 再切回 `remote`：生效「云端接口」、来源「页面设置」，6 篇立刻恢复「已向量化」（指纹没变，不用重灌）——这就是门槛里的 `off → remote` |
+| `g-remote-to-local.png` | 切到 `local`：生效「本地模型」、来源「页面设置」，统计变成 **已向量化 0 · 过期 6**，黄条写明「有 6 篇文档的向量与当前档位不一致，已暂停参与检索，需要重灌」——`remote → local` 的**旧向量暂停参与**在这一屏里同时可见 |
+| `g-remote-answer.png` | 切回 `remote` 后真问一句「采购申请超过多少钱需要二级审批？」：命中 1 条、**0.665**（阈值 0.5），引用《采购管理办法》第三章，回答「单级审批、不设金额分级」——向量召回与精排打分都是百炼在算 |
+
+补充两条命令行证据：
+
+```text
+POST https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings -> 200
+  vectors=2 dims=[1024, 1024] model=qwen3.7-text-embedding-flash
+POST https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank -> 200
+  scores = [(0, 0.8574), (1, 0.0021)]
+```
+
+> ⚠️ 一条**已知缺陷**：`EAW_EMBED_MODEL` 一个字段同时服务 local 与 remote 两种 provider。
+> 切到 `local` 时页面会显示指纹 `local:qwen3.7-text-embedding-flash`——实际加载的是
+> `EAW_EMBED_LOCAL_PATH` 里的 bge-m3 权重，只是名字沿用了 `.env` 的 remote 模型名。
+> 指纹只要稳定就能正确过滤，所以不影响检索；但**显示会误导**。真要修就得把
+> "local 模型名 / remote 模型名"拆成两个字段（属于新配置项，这次没做，记进 `candidates.md`）。

@@ -173,6 +173,7 @@ dev 同类实测（CPU，未启用 GPU）：向量单条 query 246 ms、单块 3
 | 精排挪到 4 核机器 | 2.9 s 能降到 1.5 s 以内；**升配置比换模型有效** |
 | 小词表中文 reranker（BCE 等） | 只解内存（758 → 约 150 MB），不解延迟 |
 | 维度做成可配置 | 现在写死 1024；换 512 / 768 维模型要一次迁移 + 全量重灌 |
+| **local / remote 模型名拆成两个字段** | 现在 `EAW_EMBED_MODEL` 一个字段同时服务两种 provider：切到 `local` 时页面会显示 `local:qwen3.7-text-embedding-flash`，实际加载的却是 `EAW_EMBED_LOCAL_PATH` 里的 bge-m3。指纹稳定所以检索不受影响，但**显示会误导**。拆成 `EAW_EMBED_LOCAL_MODEL` / `EAW_EMBED_REMOTE_MODEL`（精排同理）即可，属新配置项 |
 
 ## 产品表达
 
