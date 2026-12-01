@@ -9,6 +9,15 @@ export const PATH_URL = import.meta.env.VITE_API_BASE_PATH
 
 const abortControllerMap: Map<string, AbortController> = new Map()
 
+/**
+ * 正在跳登录页的闸门。
+ *
+ * 没有它就会出现"401 → logout → 401 → logout"的雪崩：`logout()` 自己也会 401
+ * （会话已经失效），拦截器再触发一次，一秒能打上千次登出请求——后端日志被刷满，
+ * 浏览器也会卡。2026-12-02 在本地真机上撞到过，触发条件是"库被重灌、令牌还在"。
+ */
+let redirectingToLogin = false
+
 const axiosInstance: AxiosInstance = axios.create({
   timeout: REQUEST_TIMEOUT,
   baseURL: PATH_URL,
@@ -44,6 +53,8 @@ axiosInstance.interceptors.response.use(
 
     const body = res.data as IResponse | undefined
     if (body && body.code === SUCCESS_CODE) {
+      // 有请求成功就说明会话是好的，把登出闸门放回去
+      redirectingToLogin = false
       // 只把信封交给上层，上层拿到的就是 { code, message, data, trace_id }
       return body as unknown as AxiosResponse
     }
@@ -58,10 +69,17 @@ axiosInstance.interceptors.response.use(
     const message = pickErrorMessage(error)
 
     if (status === 401) {
-      // 会话失效：本地状态清掉，回登录页。动态导入避免 store ↔ axios 循环依赖
-      const { useUserStoreWithOut } = await import('@/store/modules/user')
-      useUserStoreWithOut().logout()
-      ElMessage.error('登录状态已失效，请重新登录')
+      // 登录/退出接口自己的 401 不触发登出：退出时令牌本来就失效了，
+      // 再触发一次只会把"退出"变成"退出请求打不完"。
+      const url = error.config?.url || ''
+      const isAuthCall = url.includes('/auth/logout') || url.includes('/auth/login')
+      if (!isAuthCall && !redirectingToLogin) {
+        redirectingToLogin = true
+        // 会话失效：本地状态清掉，回登录页。动态导入避免 store ↔ axios 循环依赖
+        const { useUserStoreWithOut } = await import('@/store/modules/user')
+        useUserStoreWithOut().logout()
+        ElMessage.error('登录状态已失效，请重新登录')
+      }
       return Promise.reject(error)
     }
 

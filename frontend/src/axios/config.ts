@@ -17,7 +17,9 @@ const defaultRequestInterceptors = (config: InternalAxiosRequestConfig) => {
   // 双重提交：cookie 里的令牌原样放进请求头，后端比对两者
   const method = (config.method ?? 'get').toLowerCase()
   if (UNSAFE_METHODS.includes(method)) {
-    const token = readCookie(CSRF_COOKIE)
+    // prod 时后端会给 cookie 加 `__Host-` 前缀（见 Settings.cookie_prefix），
+    // 所以两个名字都要认——只认一个的话，上 HTTPS 部署后所有写请求都会 403。
+    const token = readCookie(CSRF_COOKIE) || readCookie(`__Host-${CSRF_COOKIE}`)
     if (token) config.headers.set(CSRF_HEADER, token)
   }
 
