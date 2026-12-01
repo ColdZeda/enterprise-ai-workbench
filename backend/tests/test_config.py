@@ -37,6 +37,22 @@ def test_prod_with_long_secret_hardens_defaults(monkeypatch: pytest.MonkeyPatch)
     assert settings.is_prod is True
     assert settings.cookie_secure is True
     assert settings.docs_enabled is False
+    assert settings.access_cookie_name.startswith("__Host-")
+
+
+def test_prod_can_run_on_plain_http_for_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """演示机没有证书：`EAW_INSECURE_HTTP=true` 同时放弃 `__Host-` 前缀与 Secure。
+
+    这两件事必须一起做——`__Host-` 前缀本身就要求 Secure，只去掉 Secure 会让浏览器
+    直接拒收 Cookie，表现是"登录成功但立刻又变未登录"。
+    """
+    monkeypatch.setenv("EAW_APP_ENV", "prod")
+    monkeypatch.setenv("EAW_SECRET_KEY", "k" * 40)
+    monkeypatch.setenv("EAW_INSECURE_HTTP", "true")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.cookie_secure is False
+    assert settings.use_host_prefix is False
+    assert settings.access_cookie_name == "eaw_access"
 
 
 def test_sqlite_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

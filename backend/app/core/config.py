@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
 
+    # **只给演示机用**：没有域名与证书时，prod 模式跑在 http 上会把登录打死
+    # （`__Host-` 前缀强制 Secure，浏览器拒绝在 http 上回传 Cookie）。
+    # 置 true 的副作用是把 Cookie 前缀与 Secure 一起去掉——有 TLS 的机器永远别开。
+    insecure_http: bool = False
+
     # ---- 数据库（PostgreSQL 唯一，无 SQLite 降级）----
     database_url: str = "postgresql+asyncpg://eaw:eaw@localhost:5432/eaw"
     db_echo: bool = False
@@ -138,7 +143,12 @@ class Settings(BaseSettings):
     @property
     def cookie_prefix(self) -> str:
         """prod 用 `__Host-` 前缀：强制 Secure + Path=/ + 无 Domain，浏览器层面防覆盖。"""
-        return "__Host-" if self.is_prod else ""
+        return "__Host-" if self.use_host_prefix else ""
+
+    @property
+    def use_host_prefix(self) -> bool:
+        """`__Host-` 前缀要求 Secure，也就是要求 HTTPS——演示机没有证书时只能放弃它。"""
+        return self.is_prod and not self.insecure_http
 
     @property
     def access_cookie_name(self) -> str:
@@ -167,7 +177,7 @@ class Settings(BaseSettings):
     @property
     def cookie_secure(self) -> bool:
         """prod 走 HTTPS，Cookie 必须 Secure；dev 走 http://localhost 只能是 False。"""
-        return self.is_prod
+        return self.is_prod and not self.insecure_http
 
     @property
     def docs_enabled(self) -> bool:

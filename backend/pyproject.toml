@@ -37,8 +37,9 @@ embed = [
 
 [dependency-groups]
 dev = [
-    "pytest>=8.3,<9.0",
-    "pytest-asyncio>=0.25,<1.0",
+    # pytest 8.4.2 有 PYSEC-2026-1845（修于 9.0.3），4D 依赖扫描据此升到 9.x
+    "pytest>=9.0.3,<10.0",
+    "pytest-asyncio>=1.0,<2.0",
     "httpx>=0.28,<1.0",
     "ruff>=0.8,<1.0",
     "mypy>=1.14,<2.0",
