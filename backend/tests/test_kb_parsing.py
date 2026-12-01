@@ -74,12 +74,13 @@ def test_whitespace_only_text_is_rejected() -> None:
 
 
 def test_corrupt_docx_reports_parse_error() -> None:
-    with pytest.raises(ParseError, match="docx 解析失败"):
+    # 4D 之后先验 magic bytes：不是 ZIP 就不进 python-docx，提示更具体
+    with pytest.raises(ParseError, match="不是 docx"):
         parse_document("bad.docx", b"not really a zip")
 
 
 def test_corrupt_pdf_reports_parse_error() -> None:
-    with pytest.raises(ParseError, match="pdf 解析失败"):
+    with pytest.raises(ParseError, match="不是 PDF"):
         parse_document("bad.pdf", b"not really a pdf")
 
 
