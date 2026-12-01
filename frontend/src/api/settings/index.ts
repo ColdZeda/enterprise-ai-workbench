@@ -104,6 +104,53 @@ export const updateKbProvidersApi = (
   data: KbProvidersPayload
 ): Promise<IResponse<RuntimeInfo>> => request.put({ url: '/settings/kb-providers', data })
 
+/** 一组模型接入（后端 app/services/ai_config.py 的 GroupConfig） */
+export interface AiGroupInfo {
+  kind: 'llm' | 'embed' | 'rerank'
+  label: string
+  base_url: string | null
+  model: string | null
+  /** 库里有没有密钥（有值但解不开时也是 true） */
+  api_key_set: boolean
+  /** sk-****abcd —— 后端永不回传明文 */
+  api_key_masked: string | null
+  /** 换过 EAW_SECRET_KEY，旧密文解不开，要重新填 */
+  undecryptable: boolean
+  ready: boolean
+}
+
+export interface AiSecretsInfo {
+  groups: AiGroupInfo[]
+  /** 表结构级约束（vector(1024)），只读 */
+  embed_dim: number
+}
+
+export interface AiGroupDraft {
+  base_url: string
+  /** 留空 = 保持原值 */
+  api_key: string
+  model: string
+}
+
+export interface AiProbeResult {
+  ok: boolean
+  message: string
+  status_code?: number | null
+  latency_ms: number
+}
+
+export const getAiSecretsApi = (): Promise<IResponse<AiSecretsInfo>> =>
+  request.get({ url: '/settings/ai-secrets' })
+
+export const saveAiSecretsApi = (
+  data: Record<'llm' | 'embed' | 'rerank', AiGroupDraft>
+): Promise<IResponse<AiSecretsInfo>> => request.put({ url: '/settings/ai-secrets', data })
+
+export const probeAiApi = (
+  data: { kind: string } & AiGroupDraft
+): Promise<IResponse<AiProbeResult>> =>
+  request.post({ url: '/settings/ai-secrets/probe', data })
+
 export const listOperLogsApi = (params: {
   module?: string
   action?: string

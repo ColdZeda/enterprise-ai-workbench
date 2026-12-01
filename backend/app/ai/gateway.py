@@ -24,6 +24,7 @@ import httpx
 from app.ai.scenes import Scene
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.services import ai_config
 
 logger = get_logger(__name__)
 
@@ -85,18 +86,19 @@ async def chat(
     settings = get_settings()
     started = time.perf_counter()
 
-    if not settings.llm_configured:
+    # 页面上的「模型接入」优先于 .env（D-029）。读不到就退回 .env——
+    # 配置表坏了不该让对话起不来，更不能把"没配模型"和"读不到配置"混成一句话。
+    page_base_url, page_api_key, page_model = await ai_config.current_llm()
+    base_url = (page_base_url or settings.llm_base_url or "").strip()
+    api_key = (page_api_key or settings.llm_api_key or "").strip()
+    model = (page_model or settings.llm_model).strip()
+
+    if not base_url or not api_key:
         logger.info("场景 %s 走规则降级（未配置模型端点）", scene)
         return _fallback(0, REASON_NO_ENDPOINT)
 
-    # `llm_configured` 已经保证这两个都不为空；这里落到局部变量只是给类型检查一个等价断言
-    base_url = settings.llm_base_url or ""
-    api_key = settings.llm_api_key or ""
-    if not base_url or not api_key:  # pragma: no cover - 防御性分支
-        return _fallback(0, REASON_NO_ENDPOINT)
-
     payload: dict[str, Any] = {
-        "model": settings.llm_model,
+        "model": model,
         "messages": messages,
         "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens,
@@ -107,7 +109,7 @@ async def chat(
 
     url = base_url.rstrip("/") + "/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
 

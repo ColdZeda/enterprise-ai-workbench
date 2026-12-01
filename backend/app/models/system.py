@@ -2,8 +2,10 @@
 
 两张表都是"给运维和审计看的"，不是业务单据，所以不挂在任何业务域下面。
 
-**`sys_config` 只放业务可调参数**（阈值、门槛、文案）。密钥、数据库口令、模型 API key
-一律留在 `.env`：能读这张表的人就能读全部配置，把密钥搬进来等于把它铺开。
+**`sys_config` 放两类东西**：业务可调参数（阈值、门槛、文案），以及**模型接入的端点与密钥**
+（期四补丁 D 反转了早先"密钥只能放 `.env`"的决定，理由见 `plan-changes.md` D-029）。
+密钥类的行 `is_secret=true`、值以 Fernet 密文存库，**入口只有 `/settings/ai-secrets`**
+（掩码回显、留空不改）；通用参数表把它们排除在外——密文不该出现在一个可编辑的输入框里。
 配置项的 `value_type` 决定前端用什么控件、后端怎么校验——**不做"字符串猜类型"**，
 猜错的后果是 `"false"` 变成真值这种事故。
 
@@ -41,6 +43,7 @@ GROUP_SYSTEM: Final = "system"
 GROUP_PURCHASE: Final = "purchase"
 GROUP_STOCK: Final = "stock"
 GROUP_KB: Final = "kb"
+GROUP_AI: Final = "ai"
 GROUP_OTHER: Final = "other"
 
 GROUP_LABELS: Final[dict[str, str]] = {
@@ -48,6 +51,7 @@ GROUP_LABELS: Final[dict[str, str]] = {
     GROUP_PURCHASE: "采购",
     GROUP_STOCK: "库存",
     GROUP_KB: "知识库",
+    GROUP_AI: "模型接入",
     GROUP_OTHER: "其他",
 }
 

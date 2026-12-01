@@ -18,10 +18,15 @@ import {
 } from 'element-plus'
 
 import {
+  getAiSecretsApi,
   getRuntimeApi,
   listConfigsApi,
+  probeAiApi,
+  saveAiSecretsApi,
   updateConfigsApi,
   updateKbProvidersApi,
+  type AiGroupDraft,
+  type AiGroupInfo,
   type ConfigInfo,
   type ProviderChoice,
   type ProviderSlot,
@@ -68,6 +73,80 @@ const KIND_LABELS: Record<string, string> = {
   off: '关闭'
 }
 
+/* ---------------- 模型接入（三组密钥） ---------------- */
+const aiGroups = ref<AiGroupInfo[]>([])
+const aiEmbedDim = ref(0)
+const aiSaving = ref(false)
+const aiProbing = ref<Record<string, boolean>>({})
+const aiResult = ref<Record<string, { ok: boolean; message: string }>>({})
+const aiDraft = reactive<Record<'llm' | 'embed' | 'rerank', AiGroupDraft>>({
+  llm: { base_url: '', api_key: '', model: '' },
+  embed: { base_url: '', api_key: '', model: '' },
+  rerank: { base_url: '', api_key: '', model: '' }
+})
+
+function syncAiDraft(groups: AiGroupInfo[]) {
+  aiGroups.value = groups
+  for (const group of groups) {
+    const key = group.kind
+    // 密钥**永远不回填**：接口只给掩码，留空就是"不改"
+    aiDraft[key] = { base_url: group.base_url ?? '', api_key: '', model: group.model ?? '' }
+  }
+}
+
+function aiPlaceholder(group: AiGroupInfo) {
+  if (group.undecryptable) return '解不开，请重新填写'
+  if (group.api_key_set) return `${group.api_key_masked ?? '已配置'}（留空不改）`
+  return '未配置，粘贴 key'
+}
+
+async function saveAi() {
+  aiSaving.value = true
+  try {
+    const res = await saveAiSecretsApi({
+      llm: { ...aiDraft.llm },
+      embed: { ...aiDraft.embed },
+      rerank: { ...aiDraft.rerank }
+    })
+    syncAiDraft(res.data?.groups ?? [])
+    aiEmbedDim.value = res.data?.embed_dim ?? aiEmbedDim.value
+    aiResult.value = {}
+    ElMessage.success('模型接入已保存（密钥加密入库，页面只留尾 4 位）')
+  } finally {
+    aiSaving.value = false
+  }
+}
+
+/**
+ * axios 的 HTTP 错误分支（4xx）reject 的是原始 AxiosError，`message` 是
+ * "Request failed with status code 400" 这种；后端真正那句人话在 `response.data.message` 里。
+ */
+function errorMessage(error: unknown): string {
+  const response = (error as { response?: { data?: { message?: string } } })?.response
+  if (response?.data?.message) return response.data.message
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function probeAi(kind: 'llm' | 'embed' | 'rerank') {
+  aiProbing.value = { ...aiProbing.value, [kind]: true }
+  // 先清旧结论：不然换了地址再点测试，会看到上一次的"通过/404"停在原地
+  const cleared = { ...aiResult.value }
+  delete cleared[kind]
+  aiResult.value = cleared
+  try {
+    const res = await probeAiApi({ kind, ...aiDraft[kind] })
+    const result = res.data
+    if (result) {
+      aiResult.value = { ...aiResult.value, [kind]: { ok: result.ok, message: result.message } }
+    }
+  } catch (error) {
+    // 400 这类"出发前就被拦住"的错误走的是 axios 的 reject，结论要写在行下，不能只弹 toast
+    aiResult.value = { ...aiResult.value, [kind]: { ok: false, message: errorMessage(error) } }
+  } finally {
+    aiProbing.value = { ...aiProbing.value, [kind]: false }
+  }
+}
+
 const changed = computed(() =>
   configs.value
     .filter(
@@ -107,7 +186,11 @@ function sourceLabel(slot: ProviderSlot) {
 async function load() {
   loading.value = true
   try {
-    const [cfg, rt] = await Promise.allSettled([listConfigsApi(), getRuntimeApi()])
+    const [cfg, rt, ai] = await Promise.allSettled([
+      listConfigsApi(),
+      getRuntimeApi(),
+      getAiSecretsApi()
+    ])
     if (cfg.status === 'fulfilled') {
       configs.value = cfg.value.data || []
       for (const key of Object.keys(draft)) delete draft[key]
@@ -116,6 +199,10 @@ async function load() {
     if (rt.status === 'fulfilled') {
       runtime.value = rt.value.data
       syncDraft(rt.value.data)
+    }
+    if (ai.status === 'fulfilled') {
+      syncAiDraft(ai.value.data?.groups ?? [])
+      aiEmbedDim.value = ai.value.data?.embed_dim ?? 0
     }
   } finally {
     loading.value = false
@@ -247,6 +334,82 @@ onMounted(load)
     />
 
     <div class="head second">
+      <span class="title">模型接入</span>
+      <span class="hint">
+        三组各自独立；密钥加密入库、只回显尾 4 位，留空 = 不改。保存后立刻生效
+      </span>
+      <div class="spacer"></div>
+      <el-button type="primary" size="small" :loading="aiSaving" @click="saveAi">
+        保存模型接入
+      </el-button>
+    </div>
+
+    <el-alert
+      v-if="aiGroups.some((group) => group.undecryptable)"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="tip"
+      title="有密钥解不开：换过 EAW_SECRET_KEY，旧密文作废，请在对应行重新填写"
+    />
+
+    <el-table :data="aiGroups" border size="small">
+      <el-table-column label="用途" width="120">
+        <template #default="{ row }">
+          <div class="cfg-name">{{ row.label }}</div>
+          <el-tag :type="row.ready ? 'success' : 'info'" size="small">
+            {{ row.ready ? '已就绪' : '未就绪' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="端点 base_url" min-width="240">
+        <template #default="{ row }">
+          <el-input
+            v-model="aiDraft[row.kind].base_url"
+            size="small"
+            placeholder="https://…/v1（精排填完整端点）"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="密钥" min-width="180">
+        <template #default="{ row }">
+          <el-input
+            v-model="aiDraft[row.kind].api_key"
+            size="small"
+            type="password"
+            show-password
+            :placeholder="aiPlaceholder(row)"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="模型名" min-width="150">
+        <template #default="{ row }">
+          <el-input v-model="aiDraft[row.kind].model" size="small" />
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="90">
+        <template #default="{ row }">
+          <el-button link type="primary" :loading="aiProbing[row.kind]" @click="probeAi(row.kind)">
+            测试
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div v-for="group in aiGroups" :key="`probe-${group.kind}`" class="probe-line">
+      <span
+        v-if="aiResult[group.kind]"
+        :class="['probe', aiResult[group.kind].ok ? 'probe-ok' : 'probe-bad']"
+      >
+        {{ group.label }}连通性：{{ aiResult[group.kind].message }}
+      </span>
+    </div>
+    <div class="tip-line">
+      向量维度 {{ aiEmbedDim }} 是表结构级约束（kb_chunk.embedding = vector(N)），页面只读；
+      换维度要写迁移并对全库重灌。
+    </div>
+
+    <div class="head second">
       <span class="title">参数配置</span>
       <span class="hint">改完点保存，下一次请求生效（不用重启）；标「预留」的还没接进业务</span>
       <div class="spacer"></div>
@@ -261,7 +424,7 @@ onMounted(load)
       :closable="false"
       show-icon
       class="tip"
-      title="这里只放业务可调参数。密钥、数据库口令、模型 API key 一律留在 .env——能读这张表的人就能读全部配置。"
+      title="这里只放业务可调参数。模型端点和密钥在上面的「模型接入」里改：加密存库、只回显尾 4 位，不在这张表里出现。"
     />
 
     <el-table v-loading="loading" :data="visibleConfigs" border size="small">
@@ -362,5 +525,24 @@ onMounted(load)
   margin-left: 6px;
   font-size: 12px;
   color: #606266;
+}
+.probe-line {
+  margin-top: 6px;
+}
+.probe {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.probe-ok {
+  color: #529b2e;
+}
+.probe-bad {
+  color: #c45656;
+}
+.tip-line {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
 }
 </style>

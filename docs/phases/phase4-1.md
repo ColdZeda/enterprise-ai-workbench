@@ -68,16 +68,25 @@
 
 ### D. 模型 / 向量 / 精排密钥可在页面维护
 
-- [ ] 三组各一份：`base_url` / `api_key` / `model`（对话、向量、精排），向量维度 `EAW_EMBED_DIM` **只读**
-- [ ] **加密存库**：`EAW_SECRET_KEY` 经 HKDF 派生 → Fernet 加密；`sys_config` 加一列 `is_secret`（迁移 `0013` 同一条）
-- [ ] **写-only + 掩码**：页面只回显 `sk-****abcd` 与"已配置 / 未配置"；密钥留空提交 = 保持原值
-- [ ] 只有 `system:config` + 超管能改；审计只记"更新了 embed_api_key"，不记值
-- [ ] **连通性测试**接口：用填的 `base_url + key + model` 发一次最小请求
+- [x] 三组各一份：`base_url` / `api_key` / `model`（对话、向量、精排），向量维度 `EAW_EMBED_DIM` **只读**
+- [x] **加密存库**：`EAW_SECRET_KEY` 经 HKDF 派生 → Fernet 加密；`sys_config` 加一列 `is_secret`（迁移 `0013` 同一条）
+- [x] **写-only + 掩码**：页面只回显 `sk-****abcd` 与"已配置 / 未配置"；密钥留空提交 = 保持原值
+- [x] 只有 `system:config` + 超管能改；审计只记"更新了 embed_api_key"，不记值
+- [x] **连通性测试**接口：用填的 `base_url + key + model` 发一次最小请求
       （对话 1 token / 向量 1 段短文本 / 精排 2 条候选），三条限制：
       只允许 `http(s)`、超时 5 秒且不跟随重定向、拒绝 `169.254.0.0/16`（云元数据）。
       `localhost` 与内网地址**放行**（dev 要连本机 ollama / 内网 vLLM），dev 与 prod 同一套规则
-- [ ] `reset_demo` **保留 `is_secret=true` 的行**（否则每次灌种子 key 都没了）
-- [ ] 新增依赖 `cryptography`；换 `EAW_SECRET_KEY` 后旧密文解不开，页面显示"需要重新填写"
+- [x] `reset_demo` **保留 `is_secret=true` 的行**（否则每次灌种子 key 都没了）
+- [x] 新增依赖 `cryptography`；换 `EAW_SECRET_KEY` 后旧密文解不开，页面显示"需要重新填写"
+
+**D 的四条实现口径**（细节见 `plan-changes.md` D-033）：
+
+- 页面上的三组值**覆盖 `.env`**，与检索档位同一套优先级；`providers.resolve()` 里先套这一层再做能力检测，
+  否则"页面填了 key"会被判成"remote 不可用"；
+- 对话模型走 `ai/gateway.py`，它自己开一个短会话读页面值（读完就关，仍在事务外发请求）；
+- 通用参数表**服务端就排除** `is_secret` 行，`PUT /settings/configs` 也拒绝写密钥键——
+  密文摆在一个可编辑的输入框里，手改一下就再也解不开了；
+- `reset_demo` 先快照密钥行、清库后写回，打印"保留 N 条密钥配置"。
 
 ### E. 组织管理（与参照项目对齐）
 
@@ -131,4 +140,15 @@
 > 上面的原文是用 `MutationObserver` 记录下来的 DOM 文本**，不伪造成功（同 `AGENTS.md` §5 #18 的做法）。
 > 400 与 200 两次调用在 `sys_oper_log` 里各有一行，时间对得上。
 
-（A 与 D/E 的证据随后追加）
+### D · 密钥可在页面维护（`docs/evidence/phase4-1/`）
+
+| 截图 / 记录 | 说明 |
+|---|---|
+| `d-ai-secrets.png` | 「模型接入」三组卡片：向量「已就绪」、密钥框只显示 `sk-****abcd（留空不改）`；对话行填了云元数据地址点「测试」，行下红字：**对话模型端点不能指向链路本地地址（169.254.169.254，云元数据服务在该网段）**；下方「参数配置」表里**看不到任何密钥行**（同一张截图就证明了"密文不进通用表格"） |
+| 库里 | `ai.embed_api_key` 的值是 `gAAAAABrDucyC5U52WbRoj…`（Fernet 密文），`is_secret=t`；`base_url` / `model` 是明文、`is_secret=f` |
+| 换 `EAW_SECRET_KEY` | `decrypt` 返回 `None` → 接口回 `undecryptable=true`，页面黄条提示"有密钥解不开……请重新填写"（用例 `test_swapped_secret_key_marks_undecryptable`） |
+| 正常端点 200 | 用例 `test_probe_talks_to_a_real_endpoint` 起了一个本机最小 HTTP 服务，断言请求真的是 `POST /v1/embeddings`、带了 `Authorization: Bearer …`、body 里有模型名，且返回 200 |
+| 三种被拒 | `file:///etc/passwd` → "只支持 http / https"；`http://169.254.169.254/...` 与 `http://[::ffff:169.254.169.254]/...` → "不能指向链路本地地址"；连不上（`127.0.0.1:9`）→ "请求失败"。**超时那条没有单独造场景**，由客户端 5 秒超时保证 |
+| `reset_demo` 保留密钥 | 先写一条真 key → 跑 `reset_demo.py --yes` → 打印 `保留 1 条密钥配置（is_secret=true，重灌不需要重新填 key）` → 再查接口仍是 `sk-****wxyz` |
+
+（A 与 E 的证据随后追加）

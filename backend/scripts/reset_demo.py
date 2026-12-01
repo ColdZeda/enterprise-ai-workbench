@@ -35,14 +35,54 @@ from app.core.config import get_settings
 from app.core.db import Base, dispose_engine, session_scope
 from app.seed import seed_demo_data
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 SEQUENCE_PATTERN = "seq_%"
+
+# `TRUNCATE` 会把 `sys_config` 一起清掉，但**密钥行（is_secret=true）必须留下**：
+# 那是用户在页面上填的模型 key，重灌演示数据不该让人重新填一遍（D-029）。
+_SECRET_COLUMNS = (
+    "config_key",
+    "name",
+    "config_value",
+    "value_type",
+    "group_code",
+    "remark",
+    "updated_by",
+)
+
+
+async def _snapshot_secrets(session: AsyncSession) -> list[dict[str, object]]:
+    columns = ", ".join(_SECRET_COLUMNS)  # 模块常量，不是用户输入
+    rows = (
+        await session.execute(
+            text(f"SELECT {columns} FROM sys_config WHERE is_secret = true")  # noqa: S608
+        )
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+async def _restore_secrets(session: AsyncSession, rows: list[dict[str, object]]) -> None:
+    columns = ", ".join(_SECRET_COLUMNS)  # 模块常量，不是用户输入
+    placeholders = ", ".join(f":{column}" for column in _SECRET_COLUMNS)
+    for row in rows:
+        await session.execute(
+            text(
+                f"INSERT INTO sys_config ({columns}, is_secret) "  # noqa: S608
+                f"VALUES ({placeholders}, true)"
+            ),
+            row,
+        )
 
 
 async def _reset(*, with_history: bool) -> dict[str, int]:
     tables = sorted(Base.metadata.tables)
     if not tables:
         raise RuntimeError("Base.metadata 是空的：忘了 import app.models？")
+
+    # 先记下密钥行，清完再写回去
+    async with session_scope() as session:
+        kept = await _snapshot_secrets(session)
 
     async with session_scope() as session:
         await session.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
@@ -62,7 +102,11 @@ async def _reset(*, with_history: bool) -> dict[str, int]:
         )
         for name in names:
             await session.execute(text(f"ALTER SEQUENCE {name} RESTART WITH 1"))
+        if kept:
+            await _restore_secrets(session, kept)
         print(f"已清空 {len(tables)} 张表、重置 {len(names)} 个序列")
+        if kept:
+            print(f"保留 {len(kept)} 条密钥配置（is_secret=true，重灌不需要重新填 key）")
 
     async with session_scope() as session:
         counts = await seed_demo_data(session, with_history=with_history)

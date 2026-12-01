@@ -101,6 +101,49 @@ class KbProvidersIn(BaseModel):
     fallback: bool = True
 
 
+class AiGroupOut(BaseModel):
+    """一组模型接入的回显。**密钥只有掩码，永远不回传明文**（D-029）。"""
+
+    kind: str
+    label: str
+    base_url: str | None
+    model: str | None
+    api_key_set: bool
+    api_key_masked: str | None
+    # 有密文但解不开 = 换过 EAW_SECRET_KEY，页面要提示"重新填写"
+    undecryptable: bool
+    ready: bool
+
+
+class AiSecretsOut(BaseModel):
+    groups: list[AiGroupOut]
+    # 向量维度是**表结构级约束**（vector(1024)），页面只读
+    embed_dim: int
+
+
+class AiGroupIn(BaseModel):
+    """一组的入参。**空字符串 = 不动这一项**（尤其是 api_key：留空要保住原来的）。"""
+
+    base_url: str = Field(default="", max_length=500)
+    api_key: str = Field(default="", max_length=500)
+    model: str = Field(default="", max_length=64)
+
+
+class AiSecretsIn(BaseModel):
+    llm: AiGroupIn = Field(default_factory=AiGroupIn)
+    embed: AiGroupIn = Field(default_factory=AiGroupIn)
+    rerank: AiGroupIn = Field(default_factory=AiGroupIn)
+
+
+class AiProbeIn(BaseModel):
+    """连通性测试。`base_url` / `api_key` / `model` 留空就用已保存的值（先测再存也支持）。"""
+
+    kind: Literal["llm", "embed", "rerank"]
+    base_url: str = Field(default="", max_length=500)
+    api_key: str = Field(default="", max_length=500)
+    model: str = Field(default="", max_length=64)
+
+
 class RuntimeOut(BaseModel):
     """模型与检索环境。
 

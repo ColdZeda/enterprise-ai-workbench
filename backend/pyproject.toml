@@ -25,6 +25,9 @@ dependencies = [
     "pgvector>=0.5.1",
     "python-docx>=1.2.0",
     "pypdf>=7.2.0",
+    # 模型密钥加密存库（期四补丁 D）：HKDF 派生 + Fernet 对称加密。
+    # 只用来加/解密 sys_config 里的 is_secret 行，不做 TLS、不做口令哈希（那是 bcrypt 的活）。
+    "cryptography>=44.0,<48.0",
 ]
 
 # 可选依赖：知识库本地向量化 / 精排（dev 用；生产走 API，CI 不装这一组）。

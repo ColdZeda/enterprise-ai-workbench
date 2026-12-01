@@ -27,6 +27,11 @@ from app.kb.rerank import clear_reranker_cache
 from app.models.system import GROUP_KB, VALUE_BOOL, VALUE_STR
 from app.schemas.common import PageResult
 from app.schemas.settings import (
+    AiGroupIn,
+    AiGroupOut,
+    AiProbeIn,
+    AiSecretsIn,
+    AiSecretsOut,
     ConfigBatchIn,
     ConfigOut,
     KbProvidersIn,
@@ -34,6 +39,7 @@ from app.schemas.settings import (
     ProviderSlotOut,
     RuntimeOut,
 )
+from app.services import ai_config
 from app.services import kb as kb_service
 from app.services import settings as service
 
@@ -84,17 +90,20 @@ async def _runtime_payload(session: AsyncSession, conf: Any) -> dict[str, Any]:
         else fingerprint_for(eff.embed.effective, eff.embed.model)
     )
     stats = await kb_service.vector_stats(session, expected)
+    # 模型名要用**生效值**（`eff.settings` 已经把页面上的模型接入盖进来），
+    # 否则页面会显示 .env 的模型名、实际跑的是另一个
+    live = eff.settings
     return RuntimeOut(
-        app_name=conf.app_name,
-        app_env=conf.app_env,
+        app_name=live.app_name,
+        app_env=live.app_env,
         # 旧字段给的是**生效值**，否则前端两处会各说各的
         embed_provider=eff.embed.effective,
-        embed_model=conf.embed_model,
-        embed_dim=conf.embed_dim,
+        embed_model=live.embed_model,
+        embed_dim=live.embed_dim,
         rerank_provider=eff.rerank.effective,
-        rerank_model=conf.rerank_model,
-        llm_model=conf.llm_model,
-        llm_temperature=conf.llm_temperature,
+        rerank_model=live.rerank_model,
+        llm_model=live.llm_model,
+        llm_temperature=live.llm_temperature,
         embed=_slot_out(eff.embed),
         rerank=_slot_out(eff.rerank),
         fallback=eff.fallback,
@@ -218,6 +227,109 @@ async def update_kb_providers(
         target_type="sys_config",
     )
     return ok(await _runtime_payload(session, conf))
+
+
+async def _ai_payload(session: AsyncSession) -> dict[str, Any]:
+    groups = await ai_config.read_all(session)
+    return AiSecretsOut(
+        groups=[
+            AiGroupOut(
+                kind=kind,
+                label=ai_config.KIND_LABELS.get(kind, kind),
+                base_url=group.base_url,
+                model=group.model,
+                api_key_set=group.api_key_set,
+                api_key_masked=group.api_key_masked,
+                undecryptable=group.undecryptable,
+                ready=group.ready,
+            )
+            for kind, group in groups.items()
+        ],
+        embed_dim=get_settings().embed_dim,
+    ).model_dump()
+
+
+@router.get("/ai-secrets", response_model=ApiEnvelope, summary="模型接入（密钥只回显尾 4 位）")
+async def get_ai_secrets(principal: ConfigAccess, session: SessionDep) -> ApiEnvelope:
+    return ok(await _ai_payload(session))
+
+
+@router.put("/ai-secrets", response_model=ApiEnvelope, summary="保存模型接入（加密存库）")
+async def save_ai_secrets(
+    request: Request,
+    principal: ConfigAccess,
+    session: SessionDep,
+    payload: AiSecretsIn,
+) -> ApiEnvelope:
+    """三组各一份 `base_url` / `api_key` / `model`。**空字符串 = 不动这一项。**
+
+    四条纪律（`plan-changes.md` D-029）：密钥加密存库、接口不回传明文、审计不记值、
+    改完清 provider 缓存（否则进程里还是旧密钥建出来的实例）。
+    """
+    principal.require_super()
+    changes: list[str] = []
+    for kind in ai_config.KINDS:
+        item: AiGroupIn = getattr(payload, kind)
+        if not (item.base_url or item.api_key or item.model):
+            continue
+        changes += await ai_config.save_group(
+            session,
+            kind=kind,
+            base_url=item.base_url,
+            api_key=item.api_key,
+            model=item.model,
+            updated_by=principal.user_id,
+        )
+
+    await session.commit()
+    service.clear_cache()
+    clear_embedder_cache()
+    clear_reranker_cache()
+    providers.clear_capability_cache()
+
+    audit.set_detail(
+        request,
+        "；".join(changes) or "提交了模型接入但没有变化（空值 = 保持原值）",
+        module="settings",
+        action="update_ai_secret",
+        target_type="sys_config",
+    )
+    return ok(await _ai_payload(session))
+
+
+@router.post("/ai-secrets/probe", response_model=ApiEnvelope, summary="测试模型端点连通性")
+async def probe_ai_secret(
+    request: Request,
+    principal: ConfigAccess,
+    session: SessionDep,
+    payload: AiProbeIn,
+) -> ApiEnvelope:
+    """发一次最小请求验证 `base_url` + `key` + `model` 能不能通。
+
+    三条限制在 `core/net_guard.py` 与 `ai_config.test_connection` 里：只 http(s)、
+    5 秒超时且不跟随重定向、拒绝 `169.254.0.0/16`。**故意放行 localhost 与内网**
+    （dev 要连本机 ollama / 内网 vLLM），dev 与 prod 同一套规则。
+    """
+    principal.require_super()
+    stored = await ai_config.read_group(session, payload.kind)
+    merged = ai_config.GroupConfig(
+        base_url=(payload.base_url or "").strip() or stored.base_url,
+        api_key=(payload.api_key or "").strip() or stored.api_key,
+        model=(payload.model or "").strip() or stored.model,
+        api_key_set=stored.api_key_set,
+        api_key_masked=stored.api_key_masked,
+        undecryptable=stored.undecryptable,
+    )
+    result = await ai_config.test_connection(payload.kind, merged)
+    label = ai_config.KIND_LABELS.get(payload.kind, payload.kind)
+    audit.set_detail(
+        request,
+        f"{label}连通性测试：{'通过' if result['ok'] else '失败'}（{result['message']}）",
+        module="settings",
+        action="probe_ai_secret",
+        target_type="sys_config",
+    )
+    return ok(result)
 
 
 @router.get("/banner", response_model=ApiEnvelope, summary="工作台横幅文案（无菜单码）")

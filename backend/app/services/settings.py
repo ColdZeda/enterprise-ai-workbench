@@ -44,8 +44,17 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-async def list_configs(session: AsyncSession, *, group_code: str | None = None) -> list[SysConfig]:
+async def list_configs(
+    session: AsyncSession, *, group_code: str | None = None, include_secret: bool = False
+) -> list[SysConfig]:
+    """列出配置。**默认不含密钥行**（`is_secret=true`）。
+
+    密钥行只走 `/settings/ai-secrets`（掩码回显）：把密文放进通用参数表，
+    等于把一个可以编辑的密文输入框摆在人面前——手改一下就再也解不开了。
+    """
     statement = select(SysConfig)
+    if not include_secret:
+        statement = statement.where(SysConfig.is_secret.is_(False))
     if group_code:
         statement = statement.where(SysConfig.group_code == group_code)
     rows = (
@@ -134,6 +143,9 @@ async def update_configs(
         row = await get_by_key(session, item.config_key)
         if row is None:
             raise NotFoundError(f"配置项不存在：{item.config_key}")
+        if row.is_secret:
+            # 密文只能由「模型接入」那一层写（它知道要加密）；通用入口写进去就是明文/坏密文
+            raise BadRequestError(f"「{row.name}」是密钥项，只能在「模型接入」里改")
         new_value = normalise_value(row.value_type, item.config_value, name=row.name)
         if new_value == row.config_value:
             continue
@@ -156,12 +168,16 @@ async def upsert_config(
     group_code: str,
     remark: str | None,
     updated_by: int,
+    is_secret: bool = False,
 ) -> bool:
     """写入一条配置，**不存在就建**。返回是否真的改了值（没变返回 False）。
 
-    给"页面上的开关"用（如检索档位）：它写的是三条固定键，但**不能假定种子跑过**——
+    给"页面上的开关"用（如检索档位）：它写的是几条固定键，但**不能假定种子跑过**——
     `reset_demo` 保留 `sys_config`，可手工清过库、或者老库没这条键时，
     直接报 404 会让用户以为功能坏了。
+
+    `is_secret=True` 只影响**新建**那一次：已有行保持自己的标记，避免一次普通写入
+    把密钥行降级成明文行。
     """
     normalised = normalise_value(value_type, value, name=name)
     row = await get_by_key(session, key)
@@ -175,6 +191,7 @@ async def upsert_config(
                 group_code=group_code,
                 remark=remark,
                 updated_by=updated_by,
+                is_secret=is_secret,
             )
         )
         clear_cache()

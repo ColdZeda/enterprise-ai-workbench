@@ -35,6 +35,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.services import ai_config
 from app.services import settings as config_service
 
 # 页面设置的三条业务参数（不是密钥，放 sys_config 名正言顺）
@@ -192,8 +193,12 @@ async def resolve(session: AsyncSession, settings: Settings | None = None) -> Ef
     """算出这次请求到底用哪两档。调用方拿 `Effective.settings` 直接用即可。
 
     读配置失败（表坏了、行被删了）一律当"没设"处理：**配置表不该让检索起不来**。
+
+    顺序上先套**模型接入**（页面上的 base_url / key / model，D-029），再做能力检测——
+    否则"页面填了 key 但没配 .env"会被判成 remote 不可用，用户看到的是一个说自己没配好的页面。
     """
     conf = settings or get_settings()
+    conf = ai_config.apply(conf, await ai_config.read_all(session, conf=conf))
 
     page_embed = _normalise_choice(await config_service.get_raw(session, CONFIG_EMBED_PROVIDER))
     page_rerank = _normalise_choice(await config_service.get_raw(session, CONFIG_RERANK_PROVIDER))
