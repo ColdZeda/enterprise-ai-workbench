@@ -35,6 +35,8 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.kb import embedding as embedding_module
+from app.kb import rerank as rerank_module
 from app.services import ai_config
 from app.services import settings as config_service
 
@@ -249,7 +251,7 @@ async def resolve(session: AsyncSession, settings: Settings | None = None) -> Ef
             source=src_embed,
             available=embed_ok,
             ready_reason=reason_embed,
-            model=conf.embed_model,
+            model=embedding_module.model_for(conf, eff_embed),
         ),
         rerank=Slot(
             choice=choice_rerank,
@@ -258,7 +260,7 @@ async def resolve(session: AsyncSession, settings: Settings | None = None) -> Ef
             source=src_rerank,
             available=rerank_ok,
             ready_reason=reason_rerank,
-            model=conf.rerank_model,
+            model=rerank_module.model_for(conf, eff_rerank),
         ),
         fallback=fallback,
     )

@@ -199,12 +199,20 @@ def _build_reranker(
     return RemoteReranker(model=model, base_url=base_url or "", api_key=api_key, timeout=timeout)
 
 
+def model_for(conf: Settings, kind: str | None = None) -> str:
+    """这一档实际会用的精排模型名（同 `embedding.model_for` 的理由，D-037）。"""
+    effective = conf.rerank_provider if kind is None else kind
+    if effective == "remote":
+        return conf.rerank_remote_model or conf.rerank_model
+    return conf.rerank_model
+
+
 def get_reranker(settings: Settings | None = None) -> RerankProvider | None:
     """`EAW_RERANK_PROVIDER=off` 时返回 None——检索层据此只做召回、不做重排。"""
     conf = settings or get_settings()
     return _build_reranker(
         conf.rerank_provider,
-        conf.rerank_model,
+        model_for(conf),
         conf.rerank_device,
         conf.rerank_local_path,
         conf.rerank_base_url,

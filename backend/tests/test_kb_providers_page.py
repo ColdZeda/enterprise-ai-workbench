@@ -334,3 +334,52 @@ async def test_both_keys_missing_still_reports_not_ready() -> None:
     assert eff.settings.rerank_api_key is None
     assert eff.rerank.available is False
     assert eff.rerank.ready_reason is not None
+
+
+async def test_slot_model_follows_the_effective_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """页面显示的模型名必须是**这一档真正的模型**（D-037）。
+
+    之前 local / remote 共用一个 `EAW_EMBED_MODEL`，切到 local 时页面显示的是
+    `qwen3.7-text-embedding-flash`，而实际加载的是本地 bge-m3——用户一眼就能看出不对。
+    """
+    monkeypatch.setattr(providers, "local_embed_available", lambda: True)
+    # 同文件里别的用例往 sys_config 写过页面档位，这里先清掉才看得到 `.env` 那一档
+    await _set(providers.CONFIG_EMBED_PROVIDER, "")
+    await _set(providers.CONFIG_RERANK_PROVIDER, "")
+    conf = _conf(
+        embed_model="local-embed",
+        embed_remote_model="cloud-embed",
+        embed_provider="local",
+        rerank_model="local-rerank",
+        rerank_remote_model="cloud-rerank",
+        rerank_provider="remote",
+        rerank_base_url="https://dashscope.test/services/rerank/text-rerank/text-rerank",
+        rerank_api_key="sk-x",
+    )
+    async with session_scope() as session:
+        eff = await providers.resolve(session, conf)
+
+    assert eff.embed.effective == "local"
+    assert eff.embed.model == "local-embed"
+    assert eff.rerank.effective == "remote"
+    assert eff.rerank.model == "cloud-rerank"
+
+
+async def test_remote_model_falls_back_to_the_local_name() -> None:
+    """没配 `_REMOTE_MODEL` 的老配置不能因此变成空模型名（向后兼容）。"""
+    await _set(providers.CONFIG_EMBED_PROVIDER, "")
+    await _set(providers.CONFIG_RERANK_PROVIDER, "")
+    conf = _conf(
+        embed_model="only-one-name",
+        embed_remote_model=None,
+        embed_provider="remote",
+        embed_base_url="https://dashscope.test/compatible-mode/v1",
+        embed_api_key="sk-x",
+    )
+    async with session_scope() as session:
+        eff = await providers.resolve(session, conf)
+
+    assert eff.embed.effective == "remote"
+    assert eff.embed.model == "only-one-name"

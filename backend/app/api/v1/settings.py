@@ -91,17 +91,19 @@ async def _runtime_payload(session: AsyncSession, conf: Any) -> dict[str, Any]:
     )
     stats = await kb_service.vector_stats(session, expected)
     # 模型名要用**生效值**（`eff.settings` 已经把页面上的模型接入盖进来），
-    # 否则页面会显示 .env 的模型名、实际跑的是另一个
+    # 否则页面会显示 .env 的模型名、实际跑的是另一个。
+    # 注意 `embed_model` / `rerank_model` 这两个旧字段给的是**当前档位实际会用**的模型名：
+    # 云端档在 `_REMOTE_MODEL` 里，直接读 `live.embed_model` 会显示成本地那个（D-037）。
     live = eff.settings
     return RuntimeOut(
         app_name=live.app_name,
         app_env=live.app_env,
         # 旧字段给的是**生效值**，否则前端两处会各说各的
         embed_provider=eff.embed.effective,
-        embed_model=live.embed_model,
+        embed_model=eff.embed.model,
         embed_dim=live.embed_dim,
         rerank_provider=eff.rerank.effective,
-        rerank_model=live.rerank_model,
+        rerank_model=eff.rerank.model,
         llm_model=live.llm_model,
         llm_temperature=live.llm_temperature,
         embed=_slot_out(eff.embed),

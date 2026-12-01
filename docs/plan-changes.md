@@ -1708,6 +1708,38 @@ D-029 原本就写的是"迁移 0013 同一条"。这一列 D 才开始用，但
 
 新增 3 条用例（继承 key 的两条 + 都没 key 时不许冒充就绪），全库 **353 → 356**。
 
+## D-037 · 本地模型名与云端模型名拆成两个字段（2026-12-02）
+
+**触发**：`remote` 档真跑通后把向量档切到 `local`，页面显示 `local:qwen3.7-text-embedding-flash`——
+实际加载的是 `EAW_EMBED_LOCAL_PATH` 里的 bge-m3。用户当场指出"这个误导问题得修，肯定不能这样显示"。
+（这件事是 D-036 落地后才显形的：以前 `.env` 里只有一个名字，切档也不会变。）
+
+**之前**：一个 `EAW_EMBED_MODEL` 同时服务两档（`rerank_model` 同理）。切档只换 provider，模型名不变，
+于是**显示的名字与实际加载的权重不是一回事**。指纹本身是稳定的（过滤没出错），
+但页面在骗人——这比功能坏了更糟，因为看到的人会以为自己在看 bge-m3 的结果。
+
+**现在**：
+
+| 字段 | 谁用 |
+|---|---|
+| `EAW_EMBED_MODEL`（默认 `bge-m3`） | **local 档**，本地权重的名字 |
+| `EAW_EMBED_REMOTE_MODEL`（可空） | **remote 档**；留空则沿用 `EAW_EMBED_MODEL`（老配置不炸） |
+| `EAW_RERANK_MODEL` / `EAW_RERANK_REMOTE_MODEL` | 同上 |
+
+- 取值只有一处：`embedding.model_for()` / `rerank.model_for()`；`get_embedder`、`get_reranker`、
+  `Slot.model`、`/settings/runtime` 的 `embed_model` / `rerank_model` 全走它。
+- **页面「模型接入」填的模型名写进 `_REMOTE_MODEL`**：那张表本来就是云端接入（base_url + key + model
+  三件套），写进本地字段正是这个 bug 的来源。表头也改成「模型名（云端）」。
+- 指纹随之变成 `local:bge-m3` / `remote:qwen3.7-text-embedding-flash`，两个名字各自算数；
+  切档后旧向量照样"过期"、要重灌——这条口径（D-028）没变。
+
+**代价**：`.env` 多两行；不知道 `_REMOTE_MODEL` 的人会以为"我改了 EAW_EMBED_MODEL 怎么没用"，
+所以两份 `.env.example` 与 `.env` 里都写了"云端写 `_REMOTE_MODEL`，本地写 `MODEL`"。
+
+**测试 356 → 358**：新增「档位的模型名跟随生效 provider」与「没配 `_REMOTE_MODEL` 时回退到本地名」
+两条；另修 `test_provider_page_values_reach_the_resolver`——它原来断言页面模型进 `embed_model`，
+现在页面模型进的是 `_REMOTE_MODEL`，而 runtime 的 `embed_model` 返回**生效档**的模型名。
+
 
 
 

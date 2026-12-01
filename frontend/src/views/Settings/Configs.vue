@@ -388,7 +388,7 @@ onMounted(load)
           />
         </template>
       </el-table-column>
-      <el-table-column label="模型名" min-width="150">
+      <el-table-column label="模型名（云端）" min-width="150">
         <template #default="{ row }">
           <el-input v-model="aiDraft[row.kind].model" size="small" />
         </template>

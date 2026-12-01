@@ -244,12 +244,25 @@ def _build_embedder(
     )
 
 
+def model_for(conf: Settings, kind: str | None = None) -> str:
+    """这一档**实际会用**的模型名。
+
+    local 与 remote 是两个不同的模型，名字也必然不同（本地 bge-m3 / 云端 qwen3.7-…），
+    所以分两个字段：`embed_model` 给 local，`embed_remote_model` 给 remote（留空则沿用前者）。
+    共用一个字段的后果是"切到 local 时页面显示 qwen"，2026-12-02 真踩过（D-037）。
+    """
+    effective = conf.embed_provider if kind is None else kind
+    if effective == "remote":
+        return conf.embed_remote_model or conf.embed_model
+    return conf.embed_model
+
+
 def get_embedder(settings: Settings | None = None) -> EmbeddingProvider | None:
     """`EAW_EMBED_PROVIDER=off` 时返回 None——调用方据此走纯关键词检索。"""
     conf = settings or get_settings()
     return _build_embedder(
         conf.embed_provider,
-        conf.embed_model,
+        model_for(conf),
         conf.embed_dim,
         conf.embed_device,
         conf.embed_local_path,

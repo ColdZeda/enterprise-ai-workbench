@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     embed_local_path: str | None = None
     embed_base_url: str | None = None
     embed_api_key: str | None = None
+    # **云端档的模型名**。本地档用 `embed_model`，云端档用这个——两者是不同的模型名，
+    # 共用一个字段会让"切到 local 时页面显示 qwen"这种事发生（2026-12-02 就是被这么坑的）。
+    # 留空 = 沿用 `embed_model`（老配置不至于炸）。
+    embed_remote_model: str | None = None
     embed_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     # 单次请求塞几段文本。**默认 10**：百炼的同步 `/embeddings` 一次最多 10 条
     # （数组超了直接 400）。local 档没有这个限制，10 只是稍慢一点，不值得为它分两套默认值。
@@ -100,6 +104,8 @@ class Settings(BaseSettings):
     rerank_local_path: str | None = None
     rerank_base_url: str | None = None
     rerank_api_key: str | None = None
+    # 云端档的精排模型名（本地档用 `rerank_model`），理由同 `embed_remote_model`
+    rerank_remote_model: str | None = None
     rerank_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     # 送进精排的候选数。这个值直接决定延迟（2C2G 上 10 对约 2.9 秒）。
     rerank_top_n: int = Field(default=10, ge=1, le=50)

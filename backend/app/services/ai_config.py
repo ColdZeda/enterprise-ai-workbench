@@ -125,7 +125,9 @@ def apply(conf: Settings, groups: dict[str, GroupConfig]) -> Settings:
         if group.api_key:
             update[f"{kind}_api_key"] = group.api_key
         if group.model:
-            update[f"{kind}_model"] = group.model
+            # 页面上这张表填的是**云端**模型名：向量/精排的本地模型名另有字段（D-037），
+            # 写进 `{kind}_model` 会让"切到 local 时显示成 qwen"重演
+            update["llm_model" if kind == "llm" else f"{kind}_remote_model"] = group.model
     return conf.model_copy(update=update) if update else conf
 
 
