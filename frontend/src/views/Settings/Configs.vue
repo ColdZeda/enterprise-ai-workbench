@@ -317,6 +317,9 @@ onMounted(load)
         共 {{ runtime.vector.total }} 篇 · 已向量化 {{ runtime.vector.done }} · 过期
         {{ runtime.vector.stale }} · 失败 {{ runtime.vector.failed }} · 待处理
         {{ runtime.vector.pending }}
+        <span v-if="runtime.vector.unavailable > 0">
+          · 未启用 {{ runtime.vector.unavailable }}</span
+        >
         <span class="src" v-if="runtime.vector.fingerprint">
           当前指纹 {{ runtime.vector.fingerprint }}
         </span>
