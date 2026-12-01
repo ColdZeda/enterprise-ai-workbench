@@ -53,7 +53,9 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `892d45b` 双 job 全绿**（[run 46738707504](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46738707504)，
+**CI 在 `dd67c1c` 双 job 全绿**（[run 46751602178](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46751602178)，
+2026-12-02 05:41→05:47）：D-039 回显那一轮，**363 测试**（backend 6 分 6 秒、frontend 47 秒）。
+上一个绿点 `892d45b`（[run 46738707504](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46738707504)，
 2026-12-02 04:31→04:37）：组织管理挪成顶级分组那一轮，**358 测试**。
 上一个绿点 `ac4eeab`（[run 46732125915](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46732125915)，
 03:57→04:03）：D-036 / D-037 那一轮。

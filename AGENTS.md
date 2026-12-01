@@ -116,6 +116,7 @@
 | 26 | 迁移一跑就报 `constraint "...ck_kb_document_ck_kb_document_..." does not exist` | 模型里定义了命名约定（`ck_%(table_name)s_%(constraint_name)s`）时，`op.drop_constraint` / `op.create_check_constraint` 收到**裸名会再加一次前缀**。做法：改 CHECK 约束一律 `op.f("ck_<表>_<名>")` 包一层；`op.f` 标记"这个名字已经定稿"。改完**立刻跑 `alembic upgrade head` → `downgrade -1` → `upgrade head`** 三遍（期四补丁 C 的 0013 就是这么验的） |
 | 27 | 重启电脑后 `pnpm dev` 报 `EACCES: permission denied 0.0.0.0:4000` | **Windows 把 4000 划进了 Hyper-V 保留端口段**（`netsh interface ipv4 show excludedportrange protocol=tcp` 能看到 3955-4054）。做法：① 临时——`pnpm dev --port 3730`，并把该 Origin 加进 `backend/.env` 的 `EAW_DEV_ORIGINS`（否则登录 403，见 §5 #8）；② 根治——**管理员**终端 `net stop winnat` + `net start winnat`，再删掉那两行 3730 |
 | 28 | `docker compose build api web` 报 `required variable EAW_SECRET_KEY is missing a value`，可本机只想建镜像 | compose **构建时也会插值整个文件**（哪怕只建一个服务），`environment:` 里带 `:?` 的变量缺一个就 fail。本机 `deploy/.env` 原来只有 4 行（只为起 db），所以构建必挂。做法：把 `EAW_APP_ENV` / `EAW_SECRET_KEY` / 端口补进本机 `deploy/.env`（**构建不读真值**）；急用时 `$env:EAW_SECRET_KEY='dummy'; docker compose build …` 也能过 |
+| 29 | `git push origin main` 一直 `Recv failure: Connection was reset` / `Failed to connect to github.com port 443`，可 `Test-NetConnection github.com -Port 443` 是通的，浏览器也能上 GitHub（2026-12-02 挂了 20 分钟，连试 8 次全红） | **git 不走系统代理**。用户开了代理也没用，要显式给：`git -c http.proxy=socks5h://127.0.0.1:10808 push origin main`（本机 xray 的 socks 口是 **10808**，没有 http 口；`gitee` 不要带这个参数，带了反而慢/超时）。注意 PowerShell 里 git 往 stderr 打进度会被当成 `NativeCommandError`、退出码 1——**看输出里的 `xxx..yyy main -> main` 判断成功**，别只看退出码 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 
