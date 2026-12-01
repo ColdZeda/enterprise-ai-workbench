@@ -473,6 +473,51 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
       }
     ]
   },
+  // 组织管理是**业务层**的东西（人 / 部门 / 角色），不是"系统设置"，所以单开一个顶级分组（D-038）。
+  // 菜单码仍沿用 `system:user|dept|role`：改码名要迁移角色里存的 JSON，而页面显示的是中文名，没有收益。
+  {
+    path: '/org',
+    component: Layout,
+    redirect: '/org/users',
+    name: 'Org',
+    meta: {
+      title: '组织管理',
+      icon: 'vi-ant-design:team-outlined',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'users',
+        component: () => import('@/views/Org/Users.vue'),
+        name: 'OrgUsers',
+        meta: {
+          title: '员工管理',
+          icon: 'vi-ant-design:user-outlined',
+          menu: 'system:user'
+        }
+      },
+      {
+        path: 'depts',
+        component: () => import('@/views/Org/Depts.vue'),
+        name: 'OrgDepts',
+        meta: {
+          title: '部门管理',
+          icon: 'vi-ant-design:apartment-outlined',
+          menu: 'system:dept'
+        }
+      },
+      {
+        path: 'roles',
+        component: () => import('@/views/Org/Roles.vue'),
+        name: 'OrgRoles',
+        meta: {
+          title: '角色管理',
+          icon: 'vi-ant-design:safety-certificate-outlined',
+          menu: 'system:role'
+        }
+      }
+    ]
+  },
   {
     path: '/settings',
     component: Layout,
@@ -502,36 +547,6 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
           title: '操作日志',
           icon: 'vi-ant-design:profile-outlined',
           menu: 'system:log'
-        }
-      },
-      {
-        path: 'org/users',
-        component: () => import('@/views/Org/Users.vue'),
-        name: 'OrgUsers',
-        meta: {
-          title: '员工管理',
-          icon: 'vi-ant-design:team-outlined',
-          menu: 'system:user'
-        }
-      },
-      {
-        path: 'org/depts',
-        component: () => import('@/views/Org/Depts.vue'),
-        name: 'OrgDepts',
-        meta: {
-          title: '部门管理',
-          icon: 'vi-ant-design:apartment-outlined',
-          menu: 'system:dept'
-        }
-      },
-      {
-        path: 'org/roles',
-        component: () => import('@/views/Org/Roles.vue'),
-        name: 'OrgRoles',
-        meta: {
-          title: '角色管理',
-          icon: 'vi-ant-design:safety-certificate-outlined',
-          menu: 'system:role'
         }
       }
     ]
