@@ -50,3 +50,7 @@ Thumbs.db
 
 # ---- 本地脚本与草稿 ----
 .scratch/
+
+# Playwright（E2E）产物
+frontend/test-results/
+frontend/playwright-report/

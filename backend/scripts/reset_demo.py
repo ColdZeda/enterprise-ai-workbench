@@ -78,12 +78,22 @@ def main() -> int:
         action="store_true",
         help="不灌历史采购单（默认灌，演示要看得到应付与流水）",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="在 EAW_APP_ENV=prod 下也执行（**只给演示服务器用**：容器里跑的就是 prod 配置）",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
-    if settings.is_prod:
-        print("拒绝执行：EAW_APP_ENV=prod。这是开发/演示用的重置脚本，不要在生产上跑。")
+    if settings.is_prod and not args.force:
+        print(
+            "拒绝执行：EAW_APP_ENV=prod。这是开发/演示用的重置脚本，不要在生产上跑。\n"
+            "演示服务器（容器里就是 prod 配置）确实要重灌，加 --force。"
+        )
         return 2
+    if settings.is_prod:
+        print("注意：prod 配置下强制重置（--force），这会清掉这台机器上的全部业务数据。")
     if not args.yes:
         print("这会删掉开发库里的全部业务数据。确认请加 --yes。")
         return 1
