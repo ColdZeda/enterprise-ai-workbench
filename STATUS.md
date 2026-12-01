@@ -1,10 +1,10 @@
 # STATUS
 
-> 更新于 2026-12-01。滚动覆盖，不追加历史。目标：10 秒读完。
+> 更新于 2026-12-02。滚动覆盖，不追加历史。目标：10 秒读完。
 
 ## 接手清单（上下文压缩后从这里开始）
 
-1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase3.md`
+1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase4.md`
 2. **期一、期二封口，期三全部完成**（3-前置 / 3A-1 / 3A-2 / 3B / **3C**，证据分七段在 `phase3.md`）。
    下一站是**期四**（部署已降为可选：本地三容器 + 2C2G 只验 `remote` 档，见 D-012）。
    RAG 的取舍、实测数据和对外口径在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 295 passed，约 5 分钟
+   uv run pytest                                  # 全量 311 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -36,13 +36,13 @@
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
 - `docs/phases/phase3.md`：3-前置四段 + **3A-1 / 3A-2 / 3B / 3C** 全勾，证据八段；
   **门槛 7/7 全勾**（最后两条 2026-12-01 补：并发 409 与越权，见第八段与 `plan-changes.md` D-017）
-- `docs/phases/phase4.md`：**4A / 4B / 4C-1 已完成**（配置与审计、智能体搭建、库存预警与问答历史，
-  证据各一节）；4C-2（消息中心 + 批量导入导出）与 4D 未完
+- `docs/phases/phase4.md`：**4A / 4B / 4C-1 / 4C-2 已完成**（配置与审计、智能体搭建、库存预警与问答历史、
+  消息中心 + 批量导入导出，证据各一节）；**只剩 4D 加固与交付**
 - ✅ 门槛收尾的两个提交（`fe65b91` 用例 / `9090280` 落档）**已推双远端**。推前六道门禁：
   ruff / format / mypy 干净，前端 `ts:check` 与 `build` 过，全量 `pytest` **258 passed**（约 273 秒）
-- ✅ 4A / 4B / 4C-1 的提交见本节下方 CI 段；每段新增两张表 + 两三个菜单码，全量测试 **295 passed**
+- ✅ 4A / 4B / 4C-1 / 4C-2 的提交见本节下方 CI 段；全量测试 **311 passed**
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
-  期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 3 次全量跑、CI 都是绿的，**未复现未定位**，
+  期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
 - 另：`.scratch/make_reqonly.py` / `prep_marks.py` 是临时验证脚本，**在 .gitignore 里**，不进 Git
 
@@ -69,9 +69,10 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   付款幂等（唯一约束兜底 + 超额拒绝 + 行锁串行化）
 - **AI 层**：网关（4 条降级路径）+ 6 个工具（4 read + 2 draft，无 write）+ `ai_action` 台账
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
-- **前端 28 个路由页**（`frontend/src/router/index.ts` 里 `component: () => import('@/views/…')` 的条数），
+- **前端 29 个路由页**（`frontend/src/router/index.ts` 里 `component: () => import('@/views/…')` 的条数），
   其中期四 4A 新增 参数配置 / 操作日志，4B 新增 简易智能体 / 高级智能体 / 执行记录，
-  4C-1 新增 库存预警（问答历史是问答页里的抽屉，不占路由）
+  4C-1 新增 库存预警（问答历史是问答页里的抽屉，不占路由），
+  4C-2 新增 消息中心（`hidden`，不进侧栏，入口在铃铛）
 - **期四 4A · 配置与审计**：`sys_config`（5 条种子，2 条真生效、3 条标「预留」）+ `sys_oper_log`
   （中间件在响应之后写、独立会话、只记写操作、`detail` 脱敏截断）+ 设置页两路由（参数配置 / 操作日志）
 - **期四 4B · 智能体搭建**：`agent_config`（简易 / 高级两形态，高级＝固定链 JSONB，**不做 DAG**）
@@ -79,7 +80,10 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 - **期四 4C-1 · 库存预警与问答历史**：`inv_stock_warn`（台账，非规则表；阈值＝安全库存 × 系数，
   扫描幂等、恢复自动收口）+ `kb_chat_history`（拒答也记，只给本人看）+ 库存预警页 / 问答历史抽屉；
   **`kb_doc_version` 决定不做**（版本历史已是 `kb_document` 的行，见 D-020.1）
-- **24 → 38 张业务表、30 个菜单码、295 个测试全绿**，ruff / mypy strict（119 文件）干净；
+- **期四 4C-2 · 消息中心与批量导入导出**：消息中心整页（未读/全部、点开即已读、跳关联单据；
+  **不挂菜单码**，见 D-021.4）+ `/io` 三组接口（模板 / 导入 / 导出，客户 + 物料两个模板，
+  CSV 带 BOM、GBK 回退、公式注入转义、整批全有或全无）+ 两个业务页上的共用组件
+- **24 → 38 张业务表、30 个菜单码、311 个测试全绿**，ruff / mypy strict（122 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
@@ -95,13 +99,12 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 - 组织管理页面（部门/角色/员工），后端接口早已就绪
 - 分批完工入库（要批次表）、工单从订单自动生成、销售应收 / 退货/红冲、出库预占
 - 期四（**部署已降为可选**，见 `plan-changes.md` D-012：只做本地三容器 + 服务器 `remote` 档实测）
-- 期四 4C-2 还剩两件：消息中心整页、批量导入导出最小版（客户 + 物料两个模板）
 - 表数口径：plan §3.1 目标 **39 张**，现状 **38 张**——差的正是 `kb_doc_version`，
   **决定不做**（版本历史已经是 `kb_document` 的 `title + version` 行，见 `plan-changes.md` D-020.1）
 
 ## 下一步
 
-**期三收尾完毕，下一站期四。** 期四的定位已经变过（`plan-changes.md` D-012）：
+**期三全部完成，期四只剩 4D 加固与交付。** 期四的定位已经变过（`plan-changes.md` D-012）：
 部署不是必做项，实际投入 30–50h，只做「本地三容器一条命令起全栈 + 2C2G 上验 `remote` 档」。
 
 顺序按依赖排：
@@ -110,9 +113,10 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 2. ~~期四 4A · 基础配置与审计~~ ✅（2026-12-01：`sys_config` + `sys_oper_log` + 设置页两路由）
 3. ~~期四 4B · 智能体搭建~~ ✅（2026-12-01：`agent_config` + `agent_exec_record` + 3 子页，高级＝固定链）
 4. ~~期四 4C-1 · 库存预警与问答历史~~ ✅（2026-12-01：`inv_stock_warn` + `kb_chat_history` + 预警页 / 历史抽屉）
-5. **期四 4C-2**：消息中心整页、批量导入导出最小版（客户 + 物料两个模板）
-   ——见 `docs/phases/phase4.md` 的 4C-2 一节
-6. **期四 4D · 加固**：附件安全、依赖扫描、E2E 关键路径
+5. ~~期四 4C-2 · 消息中心 + 批量导入导出~~ ✅（2026-12-02：消息中心整页 + `/io` 模板/导入/导出，
+   客户与物料两个模板，16 条新用例；见 `docs/phases/phase4.md` 的 4C-2 一节）
+6. **期四 4D · 加固**：附件安全（MIME 嗅探 / 大小 / 访问鉴权 / 卷备份）、依赖扫描
+   （`pip-audit` / `pnpm audit`）、Playwright E2E 关键路径、迁移回滚演练
 7. **期四 · 交付**：本地三容器（`deploy/` 加 api + web）、2C2G 只验 `remote` 档（冷启动 / 上传 / 检索）、README
 8. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
    90 秒演示脚本、录屏；验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
@@ -284,6 +288,22 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 真机证据 | `docs/evidence/phase4/` | `stock-warns.png`（IT-002 90/100、IT-003 45/50，缺口 10 / 5）、`kb-history.png`（已回答 · 依据 2 条 · 16765 ms） |
 | **故意不做** | `kb_doc_version` | 版本历史已是 `kb_document` 的 `title + version` 行（`/versions`、`/restore` 在用）；再建一张就是同一事实两份存储 → 表数目标 39 实际 38，见 D-020.1 |
 
+## 已完成（期四 4C-2 · 消息中心 / 批量导入导出）
+
+| 组件 | 位置 | 要点 |
+|---|---|---|
+| 消息中心页 | `views/Notice/Index.vue`（新路由 `/notice/index`，`hidden`） | 未读 / 全部 tab、分页、全部已读、**点开即已读** + 抽屉全文、「去看关联单据」按 `biz_type` 跳（**先查菜单码**，没权限置灰）；**不挂菜单码**，侧栏不出现 |
+| 铃铛 | `components/NoticeBell/src/NoticeBell.vue` | 面板加「查看全部」；读完发 `eaw:notice-read` 事件让角标**立刻**刷新，不等 60 秒轮询 |
+| 导入导出接口 | `app/api/v1/data_io.py`（前缀 `/io`）+ `services/data_io.py` + `schemas/data_io.py` | `GET /io/templates/{kind}` / `POST /io/imports/{kind}` / `GET /io/exports/{kind}`，`kind=customer\|item`；**无新表、无迁移** |
+| 列定义 | `services/data_io.py` 的 `COLUMNS` | **一份列定义三处用**（模板 / 解析 / 导出表头）→ 导出列 = 模板列，"导出改完再导入"是同一条路 |
+| 编码 / 尺寸 | 同上 | `utf-8-sig` → `gb18030` 回退（中文 Windows 的 Excel 默认 GBK）；≤ 1 MB、≤ 2000 行，超了 400 |
+| 公式注入 | 同上 | 导出给 `=`/`+`/`-`/`@` 开头的单元格前缀 `'`，导入时剥掉——round-trip 不失真 |
+| 失败策略 | 同上 | **整批全有或全无**；错误回「行号 + 列 + 原因」，前 50 条（真实条数在 `error_count`） |
+| 权限 | `data_io.py` 的 `KIND_MENU` | 客户跟 `crm:customer`、物料跟 `md:item`（**不新开码**）；前端按钮用 `hasMenu()` 显隐，避免"点下去 403" |
+| 前端组件 | `components/DataIO/src/DataIO.vue` | 下载模板 / 导入（错误表在弹窗里，不靠 3 秒 Toast）/ 导出；挂在客户列表页与库存页 |
+| 测试 | `tests/test_data_io.py` | **16 条**：模板 BOM 与表头 / 缺列多列与冻结列 / 干净文件入库且归属当前人 / 错行整批不写 / 缺必填 / 文件内与库内重复编码 / 导出跟随筛选 / 公式 round-trip / GBK / 超尺寸 / 两域权限 / 审计 |
+| 真机证据 | `docs/evidence/phase4/` | `notice-bell-panel.png` / `notice-center.png` / `notice-detail.png` / `notice-read-all.png` / `import-dialog.png` / `import-customers.png`；**导入结果表格没截到**——浏览器工具驱动不了 OS 原生选文件框（见 AGENTS §5 #18），接口行为用 `.scratch/io_probe.py` 打同一接口验证，输出抄在 `phase4.md` |
+
 ## 已定决策摘要（全文在 `docs/plan.md` §12，共 26 条）
 
 | 主题 | 决定 |
@@ -310,7 +330,7 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo` |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**295 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
+| 测试 | `uv run pytest`（**311 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
-| 已知坑 | `AGENTS.md` §5（环境 **16** 条）+ **§6（我自己反复犯的 9 条）**，都踩过 |
+| 已知坑 | `AGENTS.md` §5（环境 **18** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |

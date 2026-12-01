@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四做到 4C-1 已完成）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 `phase4.md`，期四 4A / 4B / 4C-1 / 4C-2 已完成，只剩 4D）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（295 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（311 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | 阿里云 2C2G，**期四才部署**，且与 commerce-core 二选一 |
@@ -93,7 +93,7 @@
 | 4 | PowerShell 发中文 JSON body 变 ANSI 乱码 | 冒烟脚本用 Python + httpx（放 `backend/.scratch/`），不用 PowerShell |
 | 5 | `Decimal` 直接进 JSONB 会炸 | 台账写入前过 `ai/ledger.jsonable()` |
 | 6 | Vite dev server 报 `EBUSY ... .index.ts.<rand>.tmpdir` 后进程直接退出 | 编辑器原子写在 `src/` 留临时目录，Windows 上被监听就崩；`vite.config.ts` 的 `server.watch.ignored` 已挡，仍崩就重启 `pnpm dev` |
-| 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/kb` `/crm` `/so` `/prod` `/partner` `/risk` `/agent` `/notice` `/assistant`，**不是** `/inventory`、`/finance` |
+| 7 | 前端请求全 404，页面只是空卡片 | 后端前缀是 `/api/v1` + `/inv` `/fin` `/md` `/purchase` `/org` `/kb` `/crm` `/so` `/prod` `/partner` `/risk` `/agent` `/notice` `/assistant` `/io`，**不是** `/inventory`、`/finance` |
 | 8 | 写请求 403 `CSRF_REJECTED` | `changeOrigin` 只改 Host 不改 Origin；换前端端口要同步 `dev_origins`（后端 `config.py`） |
 | 9 | 本地全绿、CI 报 `Cannot find module './data/...'` | 根 `.gitignore` 的 `data/` 忽略**任何层级**的 `data` 目录，会把源码一起吞掉；新建目录别叫 `data`，确需保留就加白名单（见 D-008.8） |
 | 10 | 改了 `package.json` 依赖但 CI 挂 | 提交前跑一次 `pnpm install` 让 `pnpm-lock.yaml` 同步；CI 用 `--frozen-lockfile` |
@@ -104,6 +104,7 @@
 | 15 | 本地 `ruff check app tests` 全过，CI 报 `ruff lint` 红 | **CI 查的是整个 `backend/`（`ruff check .` / `ruff format --check .`），含 `scripts/` 与 `alembic/`**；只查 `app tests` 会漏。本地门禁必须与 `ci.yml` 一字不差：`ruff check .` + `ruff format --check .` |
 | 16 | 前端列表页整页空白，后端日志里却是别的接口 422 | **所有列表接口的 `page_size` 上限都是 100**（`Query(ge=1, le=100)`），前端传 200 直接 422。更坑的是它会把 `onMounted` 里 `await loadXxx()` 打断，**主列表跟着不加载**。做法：`page_size` 一律 ≤100；`onMounted` 里多个请求用 `Promise.allSettled`，别让次要下拉拖死主内容 |
 | 17 | 查 CI 状态，`/actions/runs` 列表与 `/commits/{sha}/check-runs` 报 `in_progress`，其实早就绿了（或反过来） | 这两个端点会命中缓存，**别用它们下结论**。定论要看 `/actions/runs/{run_id}`（单个运行）或 `/actions/runs/{run_id}/jobs`（含每 job 的 `started_at`/`completed_at`）。4A/4B/4C 三次都遇到同一个假 `in_progress`，白等过两轮 |
+| 18 | 想在浏览器里点「导入」传个 CSV 验证界面，怎么都传不进去 | **浏览器工具驱动不了 OS 原生选文件框**：`input[type=file]` 是隐藏元素，Playwright 的 `fill` 直接报 `element is not visible`；点拖拽区只会弹系统对话框，工具无从应答。能截的只有"弹窗打开 + 规则说明"；接口行为改用 `backend/.scratch/io_probe.py` 打同一接口验证，并在证据表里**写明哪一项没截到**，不伪造成功（4C-2 就是这么记的） |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 
