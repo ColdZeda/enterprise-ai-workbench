@@ -8,7 +8,7 @@
 1. 本文件（`AGENTS.md`）—— 红线 + 环境坑（§5）+ **我自己的坑（§6，开工先扫）**
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
-4. `docs/phases/phaseN.md` —— 当前阶段（现在是 **`phase4-1.md` 期四补丁，已开题未开工**；`phase4.md` 已收官封口）
+4. `docs/phases/phaseN.md` —— 当前阶段（现在是 **`phase4-1.md` 期四补丁：A 配置落点 + B 检索档位可切已完成，C/D/E 未开工**；`phase4.md` 已收官封口）
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -76,7 +76,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（319 passed，约 5 分钟；`-m "not db"` 不连库。知识库 78 个用例既不连库也不要真模型） |
+| 测试 | `uv run pytest`（328 passed，约 5 分钟；`-m "not db"` 不连库。知识库 87 个用例既不连库也不要真模型） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
@@ -111,6 +111,7 @@
 | 22 | `pnpm audit` 报 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` | npmmirror **没有** audit 端点。审计必须指定官方源：`pnpm audit --prod --registry https://registry.npmjs.org`（只影响这一次调用，不改全局配置） |
 | 23 | 往 `deploy/.env` 里填了新变量，容器里 `env` 却看不到 | compose 的 `environment:` 是**白名单**：没列出来的变量不会进容器，**也不报错**。4D 之前 api 只转发了 4 个变量，`EAW_EMBED_BASE_URL` / `EAW_RERANK_*` 一直是"填了没生效"。修法：api 服务加 `env_file: .env`，只把需要覆盖的（如 `EAW_DATABASE_URL` 指向 `db`）留在 `environment:` |
 | 24 | 在页面/配置里把 provider 切了，行为没变，重启后又好了 | `get_embedder` / `get_reranker` 都是 `@lru_cache`。改配置后必须 `cache_clear()`，否则进程里跑的仍是启动那一刻的实例（与 §5 #14 "uvicorn 没开 --reload" 是同一类问题） |
+| 25 | 下拉框明明选了「跟随 .env」，页面上却显示灰色的「请选择」 | **Element Plus 把空字符串 `''` 当成"没选"**，`el-select` 的 `modelValue=''` 就渲染 placeholder，`<el-option value="">` 永远选不上。做法：**UI 里用哨兵值**（如 `env`）表达"不覆盖"，提交时再转回 `''`；`page_value` 这类"原始页面值"要单独回传，别让 `choice`（可能是降级后的值）兼作回显 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

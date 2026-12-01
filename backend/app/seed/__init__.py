@@ -50,6 +50,7 @@ from app.models.system import (
     GROUP_PURCHASE,
     GROUP_STOCK,
     GROUP_SYSTEM,
+    VALUE_BOOL,
     VALUE_DECIMAL,
     VALUE_INT,
     VALUE_STR,
@@ -788,6 +789,8 @@ async def _seed_system(session: AsyncSession) -> None:
     已接入的：
     - `purchase.approval_threshold` → `services/purchase.py` 与 `services/draft.py`（新单生效）
     - `demo.banner` → `/settings/banner` 接口（工作台横幅，刷新即可见）
+    - `kb.embed_provider` / `kb.rerank_provider` / `kb.provider_fallback`
+      → `kb/providers.py`（唯一解析点；**页面设置覆盖 `.env`**，见期四补丁 D-027）
     """
     rows: list[dict[str, object]] = [
         {
@@ -805,6 +808,37 @@ async def _seed_system(session: AsyncSession) -> None:
             "value_type": VALUE_STR,
             "group_code": GROUP_SYSTEM,
             "remark": "留空则不显示。改完刷新工作台即可看到，用于演示「配置改了立刻生效」。",
+        },
+        {
+            "config_key": "kb.embed_provider",
+            "name": "向量档位",
+            "config_value": "",
+            "value_type": VALUE_STR,
+            "group_code": GROUP_KB,
+            "remark": (
+                "空 = 不覆盖，用 .env 的 EAW_EMBED_PROVIDER；填 local / remote / off 即覆盖 .env。"
+                "推荐在「检索档位」卡片里改，那里会显示当前生效值与降级原因。"
+            ),
+        },
+        {
+            "config_key": "kb.rerank_provider",
+            "name": "精排档位",
+            "config_value": "",
+            "value_type": VALUE_STR,
+            "group_code": GROUP_KB,
+            "remark": (
+                "空 = 不覆盖，用 .env 的 EAW_RERANK_PROVIDER；填 local / remote / off 即覆盖 .env。"
+                "精排为 off 时问答不出结论（拿不到可信分数就拒答）。"
+            ),
+        },
+        {
+            "config_key": "kb.provider_fallback",
+            "name": "本地不可用时自动退云端",
+            "config_value": "true",
+            "value_type": VALUE_BOOL,
+            "group_code": GROUP_KB,
+            "remark": "开：选了 local 但这台机器没装本地依赖时，自动退到 remote；"
+            "关：直接退到 off（关键词检索）。两种情况都会在页面上写明原因。",
         },
         {
             "config_key": "kb.reject_threshold",

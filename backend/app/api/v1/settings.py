@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,13 +21,20 @@ from app.core.deps import PrincipalDep, require_menu
 from app.core.menus import Menu
 from app.core.principal import Principal
 from app.core.responses import ApiEnvelope, ok
+from app.kb import providers
+from app.kb.embedding import clear_embedder_cache, fingerprint_for
+from app.kb.rerank import clear_reranker_cache
+from app.models.system import GROUP_KB, VALUE_BOOL, VALUE_STR
 from app.schemas.common import PageResult
 from app.schemas.settings import (
     ConfigBatchIn,
     ConfigOut,
+    KbProvidersIn,
     OperLogOut,
+    ProviderSlotOut,
     RuntimeOut,
 )
+from app.services import kb as kb_service
 from app.services import settings as service
 
 router = APIRouter()
@@ -35,6 +42,64 @@ router = APIRouter()
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 ConfigAccess = Annotated[Principal, Depends(require_menu(Menu.SYSTEM_CONFIG))]
 LogAccess = Annotated[Principal, Depends(require_menu(Menu.SYSTEM_LOG))]
+
+_SOURCE_LABELS = {
+    providers.SOURCE_PAGE: "页面设置",
+    providers.SOURCE_ENV: "环境变量",
+    providers.SOURCE_FALLBACK: "自动降级",
+}
+
+_PROVIDER_REMARK = {
+    "embed": "空 = 不覆盖，用 .env 的 EAW_EMBED_PROVIDER；填 local / remote / off 则覆盖 .env。",
+    "rerank": (
+        "空 = 不覆盖，用 .env 的 EAW_RERANK_PROVIDER；"
+        "精排 off 时问答不出结论（拿不到可信分数就拒答）。"
+    ),
+}
+_FALLBACK_REMARK = (
+    "开：选了 local 但这台机器没装本地依赖时，自动退到 remote；"
+    "关：直接退到 off（关键词检索）。两种情况都会在页面上写明原因。"
+)
+
+
+def _slot_out(slot: providers.Slot) -> ProviderSlotOut:
+    return ProviderSlotOut(
+        choice=slot.choice,
+        page_value=slot.page_value,
+        effective=slot.effective,
+        source=slot.source,
+        available=slot.available,
+        ready_reason=slot.ready_reason,
+        model=slot.model,
+        degraded=slot.degraded,
+    )
+
+
+async def _runtime_payload(session: AsyncSession, conf: Any) -> dict[str, Any]:
+    """`GET /runtime` 与 `PUT /kb-providers` 共用：解析一次，回一份完整状态。"""
+    eff = await providers.resolve(session, conf)
+    expected = (
+        None
+        if eff.embed.effective == providers.KIND_OFF
+        else fingerprint_for(eff.embed.effective, eff.embed.model)
+    )
+    stats = await kb_service.vector_stats(session, expected)
+    return RuntimeOut(
+        app_name=conf.app_name,
+        app_env=conf.app_env,
+        # 旧字段给的是**生效值**，否则前端两处会各说各的
+        embed_provider=eff.embed.effective,
+        embed_model=conf.embed_model,
+        embed_dim=conf.embed_dim,
+        rerank_provider=eff.rerank.effective,
+        rerank_model=conf.rerank_model,
+        llm_model=conf.llm_model,
+        llm_temperature=conf.llm_temperature,
+        embed=_slot_out(eff.embed),
+        rerank=_slot_out(eff.rerank),
+        fallback=eff.fallback,
+        vector=stats,
+    ).model_dump()
 
 
 @router.get("/configs", response_model=ApiEnvelope, summary="参数配置列表")
@@ -68,22 +133,91 @@ async def update_configs(
     return ok({"changed": len(changes), "changes": changes})
 
 
-@router.get("/runtime", response_model=ApiEnvelope, summary="模型与环境（只读回显）")
-async def runtime(principal: ConfigAccess) -> ApiEnvelope:
+@router.get("/runtime", response_model=ApiEnvelope, summary="模型与检索环境（含当前生效档位）")
+async def runtime(principal: ConfigAccess, session: SessionDep) -> ApiEnvelope:
     conf = get_settings()
-    return ok(
-        RuntimeOut(
-            app_name=conf.app_name,
-            app_env=conf.app_env,
-            embed_provider=conf.embed_provider,
-            embed_model=conf.embed_model,
-            embed_dim=conf.embed_dim,
-            rerank_provider=conf.rerank_provider,
-            rerank_model=conf.rerank_model,
-            llm_model=conf.llm_model,
-            llm_temperature=conf.llm_temperature,
-        ).model_dump()
+    return ok(await _runtime_payload(session, conf))
+
+
+@router.put("/kb-providers", response_model=ApiEnvelope, summary="切检索档位（向量 / 精排）")
+async def update_kb_providers(
+    request: Request,
+    principal: ConfigAccess,
+    session: SessionDep,
+    payload: KbProvidersIn,
+) -> ApiEnvelope:
+    """页面设置覆盖 `.env`。**只有超管能改**：这一档决定全公司问答走哪个模型。
+
+    三件事一件都不能少（`plan-changes.md` D-027）：
+
+    1. 写 `sys_config`（空字符串 = 不覆盖，回到只信 `.env`）；
+    2. **清三处缓存**：`sys_config` 的 60 秒缓存、provider 的 `lru_cache`、能力检测缓存——
+       少清一处就变成"页面切了、要重启才生效"；
+    3. 审计只记档位变化，不记密钥（密钥根本不在这张表里）。
+    """
+    principal.require_super()
+    conf = get_settings()
+
+    # 先算"改之前"的生效值，好写出一句人能读的审计
+    before = await providers.resolve(session, conf)
+
+    changes: list[str] = []
+    for key, value, name, remark in (
+        (
+            providers.CONFIG_EMBED_PROVIDER,
+            payload.embed_provider,
+            "向量档位",
+            _PROVIDER_REMARK["embed"],
+        ),
+        (
+            providers.CONFIG_RERANK_PROVIDER,
+            payload.rerank_provider,
+            "精排档位",
+            _PROVIDER_REMARK["rerank"],
+        ),
+        (
+            providers.CONFIG_FALLBACK,
+            "true" if payload.fallback else "false",
+            "本地不可用时自动退云端",
+            _FALLBACK_REMARK,
+        ),
+    ):
+        value_type = VALUE_BOOL if key == providers.CONFIG_FALLBACK else VALUE_STR
+        changed = await service.upsert_config(
+            session,
+            key=key,
+            value=value,
+            value_type=value_type,
+            name=name,
+            group_code=GROUP_KB,
+            remark=remark,
+            updated_by=principal.user_id,
+        )
+        if changed:
+            changes.append(f"{name}（{key}）")
+
+    await session.commit()
+
+    service.clear_cache()
+    clear_embedder_cache()
+    clear_reranker_cache()
+    providers.clear_capability_cache()
+
+    after = await providers.resolve(session, conf)
+    summary = "；".join(
+        f"{label} {getattr(before, attr).effective} → {getattr(after, attr).effective}"
+        f"（{_SOURCE_LABELS.get(getattr(after, attr).source, getattr(after, attr).source)}）"
+        for label, attr in (("向量", "embed"), ("精排", "rerank"))
+        if getattr(before, attr).effective != getattr(after, attr).effective
     )
+    audit.set_detail(
+        request,
+        summary or f"提交了档位但没有变化（{'、'.join(changes) or '值相同'}）",
+        module="settings",
+        action="update_kb_provider",
+        target_type="sys_config",
+    )
+    return ok(await _runtime_payload(session, conf))
 
 
 @router.get("/banner", response_model=ApiEnvelope, summary="工作台横幅文案（无菜单码）")

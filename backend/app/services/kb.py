@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from hashlib import sha256
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -21,6 +21,7 @@ from app.kb.chunking import build_chunks, document_title
 from app.kb.embedding import get_embedder, provider_fingerprint
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.parsing import Block, parse_document, suffix_of
+from app.kb.providers import resolve as resolve_providers
 from app.models.kb import (
     PERM_ALL,
     VECTOR_DONE,
@@ -29,6 +30,7 @@ from app.models.kb import (
     KbChunk,
     KbDocument,
 )
+from app.schemas.settings import VectorStatsOut
 
 logger = get_logger(__name__)
 
@@ -132,10 +134,11 @@ async def embed_document(document_id: int) -> bool:
     用户重试或换 provider 后可以重灌。一份传错的文档不该让整批上传失败。
     """
     settings = get_settings()
-    embedder = get_embedder(settings)
 
     # ---- 事务 A：只取文本，取完立刻结束 ----
     async with session_scope() as session:
+        # 档位解析要读 sys_config（页面设置优先于 .env），就近在这个会话里做
+        effective = await resolve_providers(session, settings)
         document = await session.get(KbDocument, document_id)
         if document is None:
             return False
@@ -151,8 +154,11 @@ async def embed_document(document_id: int) -> bool:
         await _mark_failed(document_id, "文档没有切片，请重新上传")
         return False
 
+    embedder = get_embedder(effective.settings)
     if embedder is None:
-        await _mark_failed(document_id, "未配置向量化 provider（EAW_EMBED_PROVIDER=off）")
+        # 把"为什么没启用"原文写进状态，页面照实显示（off / 降级 / 缺依赖 各不一样）
+        reason = effective.embed.ready_reason or "向量档是 off（EAW_EMBED_PROVIDER=off）"
+        await _mark_failed(document_id, f"未启用向量化：{reason}")
         return False
 
     chunk_ids = [row[0] for row in rows]
@@ -190,6 +196,59 @@ async def embed_document(document_id: int) -> bool:
             document.chunk_count = len(chunk_ids)
 
     return True
+
+
+async def vector_stats(session: AsyncSession, expected: str | None) -> VectorStatsOut:
+    """按**当前生效指纹**统计文档的向量化分布，给设置页的检索档位卡片用。
+
+    `expected` 是 `providers` 算出来的指纹（`kind:model`）。它是 `None`（当前 off）时
+    无从比对，`stale` 恒 0——**不把"档位关着"说成"向量过期"**，那是两件事。
+
+    一篇文档只要**有任何一块**向量不是当前指纹，就算"过期"：混着新旧向量的检索结果
+    无法解释，宁可让它整篇不参与（检索层本来也按指纹过滤，见 D-028）。
+    """
+    docs = (
+        await session.execute(
+            select(KbDocument.id, KbDocument.vector_status).where(KbDocument.is_current.is_(True))
+        )
+    ).all()
+
+    chunk_rows = (
+        await session.execute(
+            select(KbChunk.doc_id, KbChunk.embedding_model, func.count())
+            .where(KbChunk.embedding_model.is_not(None))
+            .group_by(KbChunk.doc_id, KbChunk.embedding_model)
+        )
+    ).all()
+    fingerprints: dict[int, set[str]] = {}
+    for doc_id, fingerprint, _count in chunk_rows:
+        fingerprints.setdefault(doc_id, set()).add(str(fingerprint))
+
+    done = stale = failed = pending = unavailable = 0
+    for doc_id, status in docs:
+        if status == VECTOR_DONE:
+            seen = fingerprints.get(doc_id, set())
+            if expected is not None and expected not in seen:
+                stale += 1
+            else:
+                done += 1
+        elif status == VECTOR_FAILED:
+            failed += 1
+        elif status == VECTOR_PENDING:
+            pending += 1
+        else:
+            # 0/1/2 之外的取值 = 未启用（第 4 档 `3` 由期四补丁 C 引入，见 D-028）
+            unavailable += 1
+
+    return VectorStatsOut(
+        fingerprint=expected,
+        total=len(docs),
+        done=done,
+        stale=stale,
+        failed=failed,
+        pending=pending,
+        unavailable=unavailable,
+    )
 
 
 async def ingest_document(

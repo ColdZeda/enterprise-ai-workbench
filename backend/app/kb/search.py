@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.principal import Principal
+from app.kb import providers
 from app.kb.embedding import EmbeddingProvider, get_embedder, provider_fingerprint
 from app.kb.errors import DimensionMismatch, ProviderUnavailable
 from app.kb.rerank import get_reranker
@@ -179,6 +180,10 @@ async def search(
     question = question.strip()
     if not question:
         return Answer(question=question, answer=None, rejected=True, reason="no_hits")
+
+    # 唯一解析点：页面设置 → .env → 能力检测 → 降级（`app/kb/providers.py`）。
+    # 之后一律用生效值，**不要再读 conf.embed_provider / rerank_provider**。
+    conf = (await providers.resolve(session, conf)).settings
 
     degraded: list[str] = []
     embedder = get_embedder(conf)

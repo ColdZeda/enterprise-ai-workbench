@@ -47,13 +47,18 @@ class EmbeddingProvider(Protocol):
         ...
 
 
+def fingerprint_for(kind: str, model: str) -> str:
+    """不用造 provider 也能算出指纹（设置页统计"过期向量"时要这个）。"""
+    return f"{kind}:{model}"
+
+
 def provider_fingerprint(embedder: EmbeddingProvider) -> str:
     """指纹形如 `local:bge-m3` / `remote:text-embedding-v3`。
 
     只记模型名不够：换档之后旧向量会被静默当成同一套（同名不同源还会混检）。
     带上 `kind` 才能既报得出"该重灌"，又不把两个来源的向量放一起比较。
     """
-    return f"{embedder.kind}:{embedder.name}"
+    return fingerprint_for(embedder.kind, embedder.name)
 
 
 def check_dim(vectors: list[list[float]], dim: int, provider: str) -> list[list[float]]:

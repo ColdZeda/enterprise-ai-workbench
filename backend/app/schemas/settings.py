@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -60,14 +61,57 @@ class OperLogOut(BaseModel):
     created_at: datetime
 
 
-class RuntimeOut(BaseModel):
-    """模型与环境：**只读**。真值在 `.env`，这里只做回显。
+class ProviderSlotOut(BaseModel):
+    """一档检索 provider 的解析结果：**当前生效 + 来源 + 为什么**。
 
-    不做"页面改 provider"——那会让配置出现两个真相来源，而且密钥不该进库。
+    `degraded=True` 表示生效值与要的那一档不一致（页面标黄），原因在 `ready_reason`。
+    """
+
+    choice: str
+    page_value: str | None
+    effective: str
+    source: str
+    available: bool
+    ready_reason: str | None
+    model: str
+    degraded: bool
+
+
+class VectorStatsOut(BaseModel):
+    """文档向量化状态分布，按**当前生效指纹**判定"过期"。
+
+    `stale` 是"向量还在、但算它的模型与现在这档不一致"的篇数——这些块不参与检索，
+    要重灌才能用（见期四补丁 D-028）。`fingerprint=None` 说明当前是 off 档，无从比对。
+    """
+
+    fingerprint: str | None
+    total: int
+    done: int
+    stale: int
+    failed: int
+    pending: int
+    unavailable: int
+
+
+class KbProvidersIn(BaseModel):
+    """页面切档。**空字符串 = 不覆盖 `.env`**（回到"只信环境变量"的老行为）。"""
+
+    embed_provider: Literal["", "local", "remote", "off"] = ""
+    rerank_provider: Literal["", "local", "remote", "off"] = ""
+    fallback: bool = True
+
+
+class RuntimeOut(BaseModel):
+    """模型与检索环境。
+
+    期四补丁之前这里写的是"只读、真值只在 `.env`"；现在页面可以改（D-025 反转了 4A 的决定），
+    所以本模型同时给出**两个真相**：`.env` 的原值（`*_provider`）与页面设置解析后的生效值
+    （`embed` / `rerank`）。页面显示的是生效值 + 来源，改 `.env` 没反应的人看这里就知道为什么。
     """
 
     app_name: str
     app_env: str
+    # 生效值（与 embed.effective / rerank.effective 相同，保留旧字段面向前端兼容）
     embed_provider: str
     embed_model: str
     embed_dim: int
@@ -75,3 +119,8 @@ class RuntimeOut(BaseModel):
     rerank_model: str
     llm_model: str
     llm_temperature: float
+    # 新增：来源与原因、向量统计
+    embed: ProviderSlotOut
+    rerank: ProviderSlotOut
+    fallback: bool
+    vector: VectorStatsOut

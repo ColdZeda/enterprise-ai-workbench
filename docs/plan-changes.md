@@ -1496,6 +1496,39 @@ TRUNCATE 23 张表 + 4 个序列的 SQL——那段 SQL 只存在于终端历史
 - 员工页的"是否合伙人"做成**只读标签**（数据来自 `partner_config`）。开关牵出分利比例与
   结算规则，属于合伙人模块的事，本期不碰（plan 附录 A 那句"合伙人身份开关并入员工页"留待那儿做）。
 
+## D-031 · B 落地的三条实现口径（2026-12-02）
+
+D-027 定的是设计，真写代码时有三处需要定得更细，记在这里免得下次又改回去。
+
+**1. 解析结果连 `Settings` 一起返回，不新增 `get_embedder(kind=...)` 形参。**
+
+`Effective.settings` 是 `conf.model_copy(update={"embed_provider": …, "rerank_provider": …})`，
+调用方照旧 `get_embedder(conf)` / `get_reranker(conf)`。
+
+- 之前考虑过给 `get_embedder` 加关键字参数，但那会让 10 处测试替身
+  （`monkeypatch.setattr(..., lambda _conf: fake)`）全部要改写，收益为零；
+- 顺带的好处：`_build_embedder` 的 `lru_cache` 天然按"生效档"分键，
+  切档不会命中旧档的实例（清缓存仍然要做，见 D-027）。
+
+**2. 降级时 `source=fallback`，用户选的值另给 `page_value`。**
+
+一开始想用 `choice` 兼作回显（页面选的是 `local`，就显示 `local`），但降级时
+`choice` 是"要的那一档"、`effective` 是"生效的那一档"，两者不等；而 `source` 说的是
+**生效值的来源**，降级之后它确实不是页面设置。所以：
+
+- `source` = `page` / `env` / `fallback`，页面显示"来源：页面设置 / 环境变量 / 自动降级"；
+- `page_value` = `sys_config` 里的原始值（`None` = 页面没设、跟随 `.env`），下拉框回显只认它。
+
+**3. 「自动回退」默认开。**
+
+`kb.provider_fallback` 的种子值是 `true`。理由：这台机器能出结果比悄悄降级更重要，
+而"降了"这件事在页面上是有字有据的（`ready_reason` 原文）。反过来若默认关，
+服务器上选错 local 就变成一片"没有相关内容"，排查成本更高。
+
+**另外顺手做了两件小事**：`sys_config` 的通用参数表里**隐藏**这三条键（`Configs.vue` 过滤），
+它们只从「检索档位」卡片改——同一个值两个入口必然对不上；`vector_stats` 用
+`fingerprint_for(kind, model)` 算期望指纹，不用为了统计去造一个 provider 实例。
+
 
 
 

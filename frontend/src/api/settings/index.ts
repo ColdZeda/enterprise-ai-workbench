@@ -33,9 +33,40 @@ export interface OperLogInfo {
   created_at: string
 }
 
+/** 一档 provider 的解析结果（后端 app/kb/providers.py 的 Slot） */
+export interface ProviderSlot {
+  /** 页面或 .env 明确要的那一档 */
+  choice: 'local' | 'remote' | 'off'
+  /** sys_config 里的原始页面值；null = 页面没设、跟随 .env */
+  page_value: string | null
+  /** 真正生效的那一档 */
+  effective: 'local' | 'remote' | 'off'
+  /** page = 页面设置覆盖；env = 环境变量；fallback = 不可用后降级 */
+  source: 'page' | 'env' | 'fallback'
+  available: boolean
+  /** 人话：为什么不可用 / 为什么降级 */
+  ready_reason: string | null
+  model: string
+  /** 生效值与要的不一致（页面标黄） */
+  degraded: boolean
+}
+
+export interface VectorStats {
+  /** 当前生效指纹；off 档为 null */
+  fingerprint: string | null
+  total: number
+  done: number
+  /** 向量还在、但不是当前档算的 → 不参与检索，要重灌 */
+  stale: number
+  failed: number
+  pending: number
+  unavailable: number
+}
+
 export interface RuntimeInfo {
   app_name: string
   app_env: string
+  /** 生效值（= embed.effective） */
   embed_provider: string
   embed_model: string
   embed_dim: number
@@ -43,6 +74,19 @@ export interface RuntimeInfo {
   rerank_model: string
   llm_model: string
   llm_temperature: number
+  embed: ProviderSlot
+  rerank: ProviderSlot
+  fallback: boolean
+  vector: VectorStats
+}
+
+/** 空字符串 = 不覆盖 .env */
+export type ProviderChoice = '' | 'local' | 'remote' | 'off'
+
+export interface KbProvidersPayload {
+  embed_provider: ProviderChoice
+  rerank_provider: ProviderChoice
+  fallback: boolean
 }
 
 export const listConfigsApi = (): Promise<IResponse<ConfigInfo[]>> =>
@@ -55,6 +99,10 @@ export const updateConfigsApi = (
 
 export const getRuntimeApi = (): Promise<IResponse<RuntimeInfo>> =>
   request.get({ url: '/settings/runtime' })
+
+export const updateKbProvidersApi = (
+  data: KbProvidersPayload
+): Promise<IResponse<RuntimeInfo>> => request.put({ url: '/settings/kb-providers', data })
 
 export const listOperLogsApi = (params: {
   module?: string

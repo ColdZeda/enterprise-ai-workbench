@@ -146,6 +146,47 @@ async def update_configs(
     return changes
 
 
+async def upsert_config(
+    session: AsyncSession,
+    *,
+    key: str,
+    value: str,
+    value_type: str,
+    name: str,
+    group_code: str,
+    remark: str | None,
+    updated_by: int,
+) -> bool:
+    """写入一条配置，**不存在就建**。返回是否真的改了值（没变返回 False）。
+
+    给"页面上的开关"用（如检索档位）：它写的是三条固定键，但**不能假定种子跑过**——
+    `reset_demo` 保留 `sys_config`，可手工清过库、或者老库没这条键时，
+    直接报 404 会让用户以为功能坏了。
+    """
+    normalised = normalise_value(value_type, value, name=name)
+    row = await get_by_key(session, key)
+    if row is None:
+        session.add(
+            SysConfig(
+                config_key=key,
+                name=name,
+                config_value=normalised,
+                value_type=value_type,
+                group_code=group_code,
+                remark=remark,
+                updated_by=updated_by,
+            )
+        )
+        clear_cache()
+        return True
+    if row.config_value == normalised:
+        return False
+    row.config_value = normalised
+    row.updated_by = updated_by
+    clear_cache()
+    return True
+
+
 async def list_oper_logs(
     session: AsyncSession,
     *,

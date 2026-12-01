@@ -26,19 +26,27 @@
 
 ### B. 检索档位可在页面切换
 
-- [ ] `sys_config` 新增三条业务参数：`kb.embed_provider` / `kb.rerank_provider` / `kb.provider_fallback`
+- [x] `sys_config` 新增三条业务参数：`kb.embed_provider` / `kb.rerank_provider` / `kb.provider_fallback`
       （空 = 不覆盖，用 `.env` 的默认值）；**页面设置覆盖 `.env`**
-- [ ] 唯一解析点 `app/kb/providers.py`：`页面设置 → .env → 能力检测 → 降级`，
+- [x] 唯一解析点 `app/kb/providers.py`：`页面设置 → .env → 能力检测 → 降级`，
       返回 `(kind, source, reason)`，页面显示"当前生效 + 来源"
-- [ ] 能力检测**不发外部请求**：local 看依赖是否可导入（`sentence_transformers` / `torch`），
+- [x] 能力检测**不发外部请求**：local 看依赖是否可导入（`sentence_transformers` / `torch`），
       remote 看 `BASE_URL` + `API_KEY` 是否齐
-- [ ] 降级规则：选到 local 但本机不可用 → 若 `fallback` 开则退 remote，remote 也没就绪则 off，
+- [x] 降级规则：选到 local 但本机不可用 → 若 `fallback` 开则退 remote，remote 也没就绪则 off，
       **把"为什么降"写到页面上**
-- [ ] 切档后必须清 provider 缓存（`get_embedder.cache_clear()` / `get_reranker.cache_clear()`），
-      否则"改了不生效、要重启"（`AGENTS.md` §5 #23）
-- [ ] `GET /settings/runtime` 扩字段：两组各 `choice / effective / source / available / ready_reason`，
-      加向量统计 `done / stale / failed / unavailable / total`
-- [ ] `PUT /settings/kb-providers`：`system:config` + 超管；写审计 detail（"向量档 local→remote"）；清缓存
+- [x] 切档后必须清 provider 缓存（`get_embedder.cache_clear()` / `get_reranker.cache_clear()`），
+      否则"改了不生效、要重启"（`AGENTS.md` §5 #24）——顺带也清 `sys_config` 的 60 秒缓存与能力检测缓存
+- [x] `GET /settings/runtime` 扩字段：两组各 `choice / page_value / effective / source / available / ready_reason`，
+      加向量统计 `done / stale / failed / pending / unavailable / total`
+- [x] `PUT /settings/kb-providers`：`system:config` + 超管；写审计 detail（"向量档 local→remote"）；清缓存
+
+**B 的三条实现口径**（细节见 `plan-changes.md` D-031）：
+
+- `effective` 与原 `Settings` 一起返回（`Effective.settings` 是副本，只换两个 provider 字段），
+  调用方照旧 `get_embedder(conf)`，不必知道解析过程；
+- 降级时 `source` 记的是 `fallback`（生效值确实来自降级），**用户选的是什么**另给 `page_value`，
+  否则下拉框回显会自己改自己的值；
+- 「自动回退」**默认开**：能出结果比悄悄降级好，何况原因会写在页面上。
 
 ### C. 切档后的旧向量：暂停参与 + 可重灌
 
@@ -87,4 +95,20 @@
 
 ## 证据
 
-（完成后追加）
+### B · 检索档位可切（`docs/evidence/phase4-1/`）
+
+| 截图 | 说明 |
+|---|---|
+| `tier-default.png` | 默认：两档都「跟随 .env」→ 生效「本地模型」、来源「环境变量」；向量统计 6 篇全部已向量化，当前指纹 `local:bge-m3`；通用参数表里**已经看不到**那三条（一个值不给两个入口） |
+| `tier-embed-off.png` | 向量档切 `off` → 生效「关闭」、来源「页面设置」，统计旁注明「当前档位为 off，历史向量不参与检索」 |
+| `tier-rerank-off-answer.png` | 精排档切 `off` 后**真问一句**：问答页显示「未启用精排，本次只列候选、不判拒」——档位确实改了检索行为，不只是改显示 |
+
+三次切档在审计表里留下的原文（`sys_oper_log`，`action=update_kb_provider`，只记档位不记别的）：
+
+```text
+向量 local → off（页面设置）
+向量 off → local（环境变量）；精排 local → off（页面设置）
+精排 off → local（环境变量）
+```
+
+（A 与 C/D/E 的证据随后追加）
