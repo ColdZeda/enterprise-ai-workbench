@@ -48,13 +48,16 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `223eea3` 双 job 全绿**（[run 46517877990](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46517877990)）：
-backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **295 测试**，6 分 36 秒）
-+ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，1 分 41 秒）。
-紧跟着的 docs 提交 `cf36cd8`（只改 STATUS）也双绿（[run 46520103354](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46520103354)）。
+**CI 在 `3a9b17b` 双 job 全绿**（[run 46621726709](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46621726709)）：
+backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **311 测试**，6 分 42 秒）
++ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，41 秒）。
+4C-2 的 feat 提交 `9c78e93` 自己那轮被紧随的 docs 推送按 `concurrency: cancel-in-progress` 取消了，
+所以不另报一次绿——`3a9b17b` 的树本来就含这两个提交。
+之前的绿：`e0e7111`（295 测试，[run 46521251091](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46521251091)）、
+`223eea3`（295，[run 46517877990](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46517877990)）、`a158ad2`（285）。
 ⚠️ 查 CI 别用 `/actions/runs` 列表与 `/commits/{sha}/check-runs`：它们会缓存出**假的 `in_progress`**，
 定论看 `/actions/runs/{id}` 或 `/actions/runs/{id}/jobs`（`AGENTS.md` §5 #17，4A/4B/4C 三次都遇到）。
-上一个绿是 `a158ad2`（285 测试）；再往前 `204bb26`（270）/ `9090280`（258）/ `440456f` 也都是绿的；更早 **`37e0b74`–`3ff26d3` 连续 10 次红**，红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
+更早的 `204bb26`（270）/ `9090280`（258）/ `440456f` 也都是绿的；再往前 **`37e0b74`–`3ff26d3` 连续 10 次红**，红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
 `scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
 **以后门禁命令照抄 `ci.yml`，不自己缩范围**。
 
