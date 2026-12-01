@@ -114,6 +114,7 @@
 | 24 | 在页面/配置里把 provider 切了，行为没变，重启后又好了 | `get_embedder` / `get_reranker` 都是 `@lru_cache`。改配置后必须 `cache_clear()`，否则进程里跑的仍是启动那一刻的实例（与 §5 #14 "uvicorn 没开 --reload" 是同一类问题） |
 | 25 | 下拉框明明选了「跟随 .env」，页面上却显示灰色的「请选择」 | **Element Plus 把空字符串 `''` 当成"没选"**，`el-select` 的 `modelValue=''` 就渲染 placeholder，`<el-option value="">` 永远选不上。做法：**UI 里用哨兵值**（如 `env`）表达"不覆盖"，提交时再转回 `''`；`page_value` 这类"原始页面值"要单独回传，别让 `choice`（可能是降级后的值）兼作回显 |
 | 26 | 迁移一跑就报 `constraint "...ck_kb_document_ck_kb_document_..." does not exist` | 模型里定义了命名约定（`ck_%(table_name)s_%(constraint_name)s`）时，`op.drop_constraint` / `op.create_check_constraint` 收到**裸名会再加一次前缀**。做法：改 CHECK 约束一律 `op.f("ck_<表>_<名>")` 包一层；`op.f` 标记"这个名字已经定稿"。改完**立刻跑 `alembic upgrade head` → `downgrade -1` → `upgrade head`** 三遍（期四补丁 C 的 0013 就是这么验的） |
+| 27 | 重启电脑后 `pnpm dev` 报 `EACCES: permission denied 0.0.0.0:4000` | **Windows 把 4000 划进了 Hyper-V 保留端口段**（`netsh interface ipv4 show excludedportrange protocol=tcp` 能看到 3955-4054）。做法：① 临时——`pnpm dev --port 3730`，并把该 Origin 加进 `backend/.env` 的 `EAW_DEV_ORIGINS`（否则登录 403，见 §5 #8）；② 根治——**管理员**终端 `net stop winnat` + `net start winnat`，再删掉那两行 3730 |
 
 ## §6 我反复犯的错（记事本，开工先扫一眼）
 

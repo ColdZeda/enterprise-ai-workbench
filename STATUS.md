@@ -363,5 +363,6 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 | 测试 | `uv run pytest`（**353 条**）；`uv run pytest -m "not db"` 不连库、秒级 |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
+| 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
 | 已知坑 | `AGENTS.md` §5（环境 **24** 条）+ **§6（我自己反复犯的 10 条）**，都踩过 |
 | 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检 |
