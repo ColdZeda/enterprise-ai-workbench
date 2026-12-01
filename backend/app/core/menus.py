@@ -90,3 +90,38 @@ ALL_MENU_CODES: Final = (
     Menu.SYSTEM_CONFIG,
     Menu.SYSTEM_LOG,
 )
+
+# 角色页要勾菜单码，**码本身不能直接摆给人看**（"purchase:request" 这种）。
+# 标签放在这里而不是前端：加码时只改一处，前端漏改就立刻看得出来（页面上显示原始码）。
+MENU_LABELS: Final[dict[str, str]] = {
+    Menu.TODO: "待办中心",
+    Menu.DEPT: "部门管理",
+    Menu.ROLE: "角色管理",
+    Menu.USER: "员工管理",
+    Menu.ITEM: "物料主数据",
+    Menu.SUPPLIER: "供应商主数据",
+    Menu.PURCHASE_REQUEST: "采购申请",
+    Menu.PURCHASE_APPROVE: "采购审批",
+    Menu.STOCK: "库存与流水",
+    Menu.STOCK_WARN: "库存预警",
+    Menu.PAYABLE: "应付与付款",
+    Menu.KB_DOC: "知识库文档",
+    Menu.KB_ASK: "知识库问答",
+    Menu.CRM_CUSTOMER: "客户列表",
+    Menu.CRM_PUBLIC: "客户公海",
+    Menu.CRM_FOLLOW: "客户跟进",
+    Menu.CRM_DAILY: "销售日报",
+    Menu.SO_ORDER: "销售订单",
+    Menu.SO_SHIP: "待出库",
+    Menu.SO_REPORT: "经营日报",
+    Menu.PROD_WORKORDER: "生产工单",
+    Menu.PARTNER_CONFIG: "合伙人配置",
+    Menu.PARTNER_RULE: "分利规则",
+    Menu.PARTNER_PERFORMANCE: "合伙人业绩",
+    Menu.PARTNER_SETTLE: "分利结算",
+    Menu.AGENT_TASK: "智能体任务",
+    Menu.AGENT_BUILD: "智能体搭建",
+    Menu.AGENT_RECORD: "执行记录",
+    Menu.SYSTEM_CONFIG: "参数配置",
+    Menu.SYSTEM_LOG: "操作日志",
+}

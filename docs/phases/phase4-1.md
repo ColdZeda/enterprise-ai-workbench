@@ -90,12 +90,21 @@
 
 ### E. 组织管理（与参照项目对齐）
 
-- [ ] `views/Org/Users.vue`：员工列表（姓名 / 账号 / 部门 / 角色 / 数据范围 / 状态）+ 新建 / 编辑 +
+- [x] `views/Org/Users.vue`：员工列表（姓名 / 账号 / 部门 / 角色 / 数据范围 / 状态）+ 新建 / 编辑 +
       重置口令（**管理员输入新口令**，不生成随机回显）+ 启停用 + "是否合伙人"**只读标签**
-- [ ] `views/Org/Depts.vue`、`views/Org/Roles.vue`：部门列表、角色列表（勾菜单码 + 数据范围）
-- [ ] 三条路由挂「设置」下；复用已有 `system:dept` / `system:role` / `system:user` 三个码，
+- [x] `views/Org/Depts.vue`、`views/Org/Roles.vue`：部门列表、角色列表（勾菜单码 + 数据范围）
+- [x] 三条路由挂「设置」下；复用已有 `system:dept` / `system:role` / `system:user` 三个码，
       **不加表、不加码**
-- [ ] 接口层再加一道 `is_super`：改角色/部门（= 提权）只有超管能做，不依赖"菜单码恰好只有超管有"
+- [x] 接口层再加一道 `is_super`：改角色/部门（= 提权）只有超管能做，不依赖"菜单码恰好只有超管有"
+
+**E 的三条实现口径**（细节见 `plan-changes.md` D-034）：
+
+- 写操作**全部**要超管（部门/角色/员工的增删改 + 重置口令）；读仍然只认菜单码，
+  否则普通主管连自己部门的人都看不到；
+- 只有 `admin` 这个角色锁住菜单码编辑——四个种子角色都是 `is_builtin=true`（意思是"种子自带"），
+  按 builtin 全锁的话采购/销售/仓管就再也改不了了；
+- 新增一个**只读**接口 `GET /org/menus`（30 个码 + 中文名），给角色页渲染勾选框：
+  不在前端硬编码 30 个码，加码时只改后端一处。⚠️ 这条是本期唯一的新增接口，已告知用户。
 
 ## 门槛
 
@@ -151,4 +160,29 @@
 | 三种被拒 | `file:///etc/passwd` → "只支持 http / https"；`http://169.254.169.254/...` 与 `http://[::ffff:169.254.169.254]/...` → "不能指向链路本地地址"；连不上（`127.0.0.1:9`）→ "请求失败"。**超时那条没有单独造场景**，由客户端 5 秒超时保证 |
 | `reset_demo` 保留密钥 | 先写一条真 key → 跑 `reset_demo.py --yes` → 打印 `保留 1 条密钥配置（is_secret=true，重灌不需要重新填 key）` → 再查接口仍是 `sk-****wxyz` |
 
-（A 与 E 的证据随后追加）
+### A · 配置落点的证据（无截图，命令输出）
+
+`docker compose --format json` 解析出的 api 容器环境里已经能看到
+`EAW_EMBED_BASE_URL` / `EAW_EMBED_API_KEY` / `EAW_RERANK_BASE_URL` / `EAW_RERANK_API_KEY`
+（改动之前这四个键**根本不在**容器里，也不报错）。两份 `.env.example` 的变量名逐个对过
+`Settings.model_fields`，未知的 0 个。CI 绿：`1659ca4`（run 46655482794）、`1e75c97`（run 46656575917）。
+
+### E · 组织管理三页（`docs/evidence/phase4-1/`）
+
+| 截图 | 说明 |
+|---|---|
+| `e-org-users.png` | 员工列表：姓名（超管/合伙人标签）/ 账号 / 部门 / 角色 / **数据范围** / 状态；最后一行的「测试员 · tmp01 · 采购部 · 采购 · 本部门」是页面上新建出来的 |
+| `e-org-depts.png` | 部门列表：总经办 / 采购部 / 销售部 / 仓储部（编码、排序、状态都在一屏里） |
+| `e-org-roles.png` | 角色列表：数据范围 + **菜单码已经是中文**（"30 项 …"、"8 项 …"），不是 `purchase:request` 这种原样码 |
+| `e-org-roles-edit.png` | 编辑「采购」角色：30 个勾选框三列铺开、9 项已勾，编码只读、数据范围可选 |
+
+真机点过的写操作（`sys_oper_log` 对得上）：
+
+```text
+POST /api/v1/org/users            -> 200   新建「测试员 · tmp01」
+POST /api/v1/org/users/5/reset-password -> 200   重置口令后 token_version 1（会话被踢）
+PUT  /api/v1/org/roles/2          -> 200   采购角色勾上 inv:warn
+POST /api/v1/org/depts            -> 200   新建「质检部 · QC」
+```
+
+> 验证完已 `reset_demo` 复原，上面这些测试数据不在当前库里。

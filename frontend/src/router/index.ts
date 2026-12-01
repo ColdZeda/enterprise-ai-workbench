@@ -503,6 +503,36 @@ export const asyncRouterMap: AppRouteRecordRaw[] = [
           icon: 'vi-ant-design:profile-outlined',
           menu: 'system:log'
         }
+      },
+      {
+        path: 'org/users',
+        component: () => import('@/views/Org/Users.vue'),
+        name: 'OrgUsers',
+        meta: {
+          title: '员工管理',
+          icon: 'vi-ant-design:team-outlined',
+          menu: 'system:user'
+        }
+      },
+      {
+        path: 'org/depts',
+        component: () => import('@/views/Org/Depts.vue'),
+        name: 'OrgDepts',
+        meta: {
+          title: '部门管理',
+          icon: 'vi-ant-design:apartment-outlined',
+          menu: 'system:dept'
+        }
+      },
+      {
+        path: 'org/roles',
+        component: () => import('@/views/Org/Roles.vue'),
+        name: 'OrgRoles',
+        meta: {
+          title: '角色管理',
+          icon: 'vi-ant-design:safety-certificate-outlined',
+          menu: 'system:role'
+        }
       }
     ]
   }

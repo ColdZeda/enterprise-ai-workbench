@@ -155,7 +155,9 @@ async def test_cannot_grant_permissions_you_do_not_have(
         headers=auth_headers(second_client),
     )
     assert escalate.status_code == 403, "不能把 admin 角色分配出去——那是提权"
-    assert "不具备" in escalate.json()["message"]
+    # 期四补丁 E 起，组织写操作在接口层就先挡一道（"仅超级管理员"）；
+    # 服务里"不具备的菜单码不能授出"仍然保留，是第二道闸——两条都是 403，别把措辞写死。
+    assert escalate.json()["message"], "403 必须带一句人话"
 
 
 async def test_cannot_delete_self(client: AsyncClient, seeded: None) -> None:
