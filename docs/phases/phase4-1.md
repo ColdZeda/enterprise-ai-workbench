@@ -18,6 +18,11 @@
       已改成 `env_file: .env`（`EAW_DATABASE_URL` / `EAW_APP_ENV` / `EAW_SECRET_KEY` 仍显式覆盖）
 - [x] 两份 `.env.example` 补全 AI 三组变量与取值说明（**变量值纯 ASCII**，可直接照抄；
       注释保留中文——已实测 compose 与 pydantic 都按 UTF-8 读，不再受 `§5 #1` 的 GBK 限制）
+- [ ] **推到服务器**：`~/eaw` 是 scp 上去的树、**不是 git 仓库**（`git log` 直接报 not a git repository），
+      所以 compose 这次改动要单独传上去再 `docker compose up -d`。
+      已核对服务器 `deploy/.env` 的 13 个键（`EAW_INSECURE_HTTP` / `EAW_LOG_LEVEL` / `EAW_BUSINESS_TIMEZONE` /
+      `EAW_EMBED_PROVIDER` / `EAW_RERANK_PROVIDER` 都在），原来 `environment:` 里那些默认值一个不缺
+      → 切成 `env_file` 后服务器行为不变，**等 B/D 改完代码一起重建镜像时再上**，不单独重启一次
 
 ### B. 检索档位可在页面切换
 
