@@ -30,7 +30,7 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三全部完成（3-前置 / 3A-1 / 3A-2 / 3B / 3C）。**
+**期一 封口 · 期二 封口 · 期三 全部完成 · 期四 收官 · 期四补丁五块落地（剩服务器同步与两条门槛）**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
@@ -45,19 +45,29 @@
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
-- 另：`.scratch/make_reqonly.py` / `prep_marks.py` 是临时验证脚本，**在 .gitignore 里**，不进 Git
+- 另一起**已定位并修掉**的假红：`test_agent.py` 把时刻写死成 `2026-12-01 08:00`，
+  而"当天不再触发"比的是**日期**——跨过午夜必红（2026-12-02 00:39 撞上）。已改成"今天 08:00"（`e4aea01`）
+- 另：`.scratch/` 下是临时验证脚本（**在 .gitignore 里**，不进 Git）：`make_reqonly.py` / `prep_marks.py` /
+  `kb_provider_probe.py`（期四补丁 B：档位解析）/ `ai_secret_roundtrip.py`（D：存 key → reset_demo → key 还在）
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `3a9b17b` 双 job 全绿**（[run 46621726709](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46621726709)）：
-backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **311 测试**，6 分 42 秒）
-+ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，41 秒）。
+**CI 在 `f2e21a1` 双 job 全绿**（[run 46699649564](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46699649564)）：
+backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up / **353 测试**，5 分 12 秒）
++ frontend 11 步全过（锁定安装 / vue-tsc / 生产构建，57 秒）。
+期四补丁的绿：`b29b5d7`（开题文档 run 46651684311）、`1659ca4`（A，run 46655482794）、
+`1e75c97`（A 文档，run 46656575917）、`ba570b8`（B，run 46664854367）、`1e05fc1`（C，run 46672905088）、
+`0af45ea`（E + format 修正，run 46698223052）。
+⚠️ 期间红过两次，都是"门禁跑早了"：`57a1ab3` 红在 `ruff lint`（F401）、`9f4e49a` 红在 `ruff format 检查`，
+各自用 `5a41385` / `0af45ea` 修掉；根因已补进 `AGENTS.md` §6 #9。
 4C-2 的 feat 提交 `9c78e93` 自己那轮被紧随的 docs 推送按 `concurrency: cancel-in-progress` 取消了，
 所以不另报一次绿——`3a9b17b` 的树本来就含这两个提交。
-之前的绿：`e0e7111`（295 测试，[run 46521251091](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46521251091)）、
+更早的绿：`3a9b17b`（311 测试，[run 46621726709](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46621726709)）、
+`e0e7111`（295，[run 46521251091](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46521251091)）、
 `223eea3`（295，[run 46517877990](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46517877990)）、`a158ad2`（285）。
 ⚠️ 查 CI 别用 `/actions/runs` 列表与 `/commits/{sha}/check-runs`：它们会缓存出**假的 `in_progress`**，
-定论看 `/actions/runs/{id}` 或 `/actions/runs/{id}/jobs`（`AGENTS.md` §5 #17，4A/4B/4C 三次都遇到）。
+定论看 `/actions/runs/{id}` 或 `/actions/runs/{id}/jobs`（`AGENTS.md` §5 #17，4A/4B/4C 三次都遇到；
+2026-12-02 还遇到一次"jobs 列表为空就当成跑完了"，得等 `total_count ≥ 1` 再判断）。
 更早的 `204bb26`（270）/ `9090280`（258）/ `440456f` 也都是绿的；再往前 **`37e0b74`–`3ff26d3` 连续 10 次红**，红在 `backend: ruff lint`：CI 查整个 `backend/`（含 `scripts/`），我本地只查 `app tests`，
 `scripts/probe_kb_*.py` 里 4 个问题一直没暴露。根因与门禁命令已记 `AGENTS.md` §5 #15 与 §6 #9——
 **以后门禁命令照抄 `ci.yml`，不自己缩范围**。
@@ -73,10 +83,11 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
   付款幂等（唯一约束兜底 + 超额拒绝 + 行锁串行化）
 - **AI 层**：网关（4 条降级路径）+ 6 个工具（4 read + 2 draft，无 write）+ `ai_action` 台账
   + 规则引擎 + 草稿（payload/snapshot/version/diff/basis/stale）+ 确认协议（幂等/409/重验权限）
-- **前端 29 个路由页**（`frontend/src/router/index.ts` 里 `component: () => import('@/views/…')` 的条数），
+- **前端 32 个路由页**（`frontend/src/router/index.ts` 里 `component: () => import('@/views/…')` 的条数），
   其中期四 4A 新增 参数配置 / 操作日志，4B 新增 简易智能体 / 高级智能体 / 执行记录，
   4C-1 新增 库存预警（问答历史是问答页里的抽屉，不占路由），
-  4C-2 新增 消息中心（`hidden`，不进侧栏，入口在铃铛）
+  4C-2 新增 消息中心（`hidden`，不进侧栏，入口在铃铛），
+  **期四补丁 E 新增 员工管理 / 部门管理 / 角色管理**
 - **期四 4A · 配置与审计**：`sys_config`（5 条种子，2 条真生效、3 条标「预留」）+ `sys_oper_log`
   （中间件在响应之后写、独立会话、只记写操作、`detail` 脱敏截断）+ 设置页两路由（参数配置 / 操作日志）
 - **期四 4B · 智能体搭建**：`agent_config`（简易 / 高级两形态，高级＝固定链 JSONB，**不做 DAG**）
@@ -87,6 +98,11 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 - **期四 4C-2 · 消息中心与批量导入导出**：消息中心整页（未读/全部、点开即已读、跳关联单据；
   **不挂菜单码**，见 D-021.4）+ `/io` 三组接口（模板 / 导入 / 导出，客户 + 物料两个模板，
   CSV 带 BOM、GBK 回退、公式注入转义、整批全有或全无）+ 两个业务页上的共用组件
+- **期四补丁（phase4-1）· 五块**：A 配置落点（compose `env_file`，AI 三组变量真进容器）·
+  B 检索档位页面可切（`app/kb/providers.py` 唯一解析点，页面设置覆盖 `.env`，能力检测不发请求）·
+  C 旧向量处置（`vector_status` 第 4 档「未启用」+ 迁移 `0013` + 全部重灌）·
+  D 模型密钥页（HKDF→Fernet 加密存库、write-only 掩码、连通性测试三条限制）·
+  E 组织管理三页（员工 / 部门 / 角色，写操作仅超管）。**决策 D-025 ~ D-034**
 - **24 → 38 张业务表、30 个菜单码、353 个测试全绿**，ruff / mypy strict（126 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
@@ -129,13 +145,13 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
    ~~D 密钥页~~ ✅（2026-12-02：三组 base_url/key/model 加密存库（HKDF→Fernet）+ write-only 掩码 +
    连通性测试（只 http(s) / 5 秒 / 拒绝 169.254.0.0/16）+ `reset_demo` 保留密钥行；16 条用例）→
    ~~E 组织管理~~ ✅（2026-12-02：员工 / 部门 / 角色三页；写操作一律 `require_super`；
-   `GET /org/menus` 给角色页渲染中文菜单名；3 条用例）→ **期四补丁收尾**（只剩服务器同步）
-   D 密钥页（三组 base_url/key/model，**加密存库**、write-only 掩码、连通性测试三条限制、
-   `reset_demo` 保留密钥行）→ E 组织管理三页（仅超管，复用三个菜单码）
-9. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
+   `GET /org/menus` 给角色页渲染中文菜单名；3 条用例）
+9. **期四补丁收尾（下一步第一件）**：两件事还没做，见「卡点」——
+   ① 服务器同步（B~E 的代码 + A 的 compose 改动，重建 api 镜像 scp 上去）；
+   ② 门槛里两条没做完的验收：`remote` 三档要真 key、组织管理要换账号登录看菜单变化
+10. **期五 · 展示包**：`scripts/demo_up.ps1`（库 → 迁移 → 种子 → 知识库重灌 → 前后端）、
    90 秒演示脚本、录屏（**用 dev 环境录**，本地 local 向量化可用）；最后再拼 GitHub Pages 展示页；
    验收标准是「任何人拿到仓库 15 分钟内点完全部动线」
-
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
 > **`app.seed` 不是重置脚本**，残留单据/库存它修不掉（见 AGENTS §5 #13 / `plan-changes.md` D-015）。
@@ -243,7 +259,18 @@ backend 16 步全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 
 
 ## 卡点
 
-无。远程仓库（GitHub + Gitee 镜像）、CI 双 job、备份演练都已闭环。
+**没有硬卡点**（远程仓库、CI 双 job、备份演练都闭环），但有 **3 件待办**，按优先级：
+
+1. **服务器同步（期四补丁唯一没上线的部分）**：`~/eaw` 不是 git 仓库（scp 上去的树），
+   要重建 `eaw-api` 镜像并按顺序传：`deploy/docker-compose.yml`（A 的 `env_file`）、
+   `backend/`（B~E 的代码 + 迁移 `0013`）。**迁移 `0013` 必须在容器启动时 `alembic upgrade head` 跑过**，
+   否则文档表还是三值 CHECK。核过服务器 `deploy/.env` 的 13 个键齐全，切 `env_file` 行为不变。
+2. **门槛里两条没做完的验收**（见 `docs/phases/phase4-1.md` 门槛的两个 ⚠️）：
+   - `remote` 三档（`off→remote`、`remote→local`、`local 不可用→退 remote`）**要真 key**，
+     用户说自己填；填完在页面上点一次、留截图即可；
+   - 组织管理**换账号登录看菜单变化**（改了采购角色菜单码，但没以 `buyer01` 重登确认侧栏多出「库存预警」）。
+3. **待用户确认**：E 新增的 `GET /org/menus`（只读，30 码 + 中文名）。按 `AGENTS.md` §1.2
+   属于"新增接口"，已在报告里报备；若不要，可撤掉并改成前端维护清单。
 
 ## 已完成（期三 · 3C 生产工单 / 合伙人 / 风险 / 智能体 / 站内消息）
 
