@@ -1,0 +1,16 @@
+# 构建镜像时不用进上下文的东西：镜像里要的是源码，不是本地产物。
+# 放在**仓库根**（构建上下文是仓库根，见 deploy/docker-compose.yml）。
+.git
+.github
+backend/.venv
+backend/.scratch
+backend/.pytest_cache
+backend/.mypy_cache
+backend/.ruff_cache
+**/__pycache__
+frontend/node_modules
+frontend/dist
+frontend/.vite
+docs
+deploy/.env
+*.log

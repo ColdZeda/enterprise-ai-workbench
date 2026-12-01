@@ -1,11 +1,17 @@
 name: eaw
 
-# 开发期只需 db 一个容器；期四再加 api / web（见 docs/plan.md §9.1）。
-# 用法：
+# 一条命令起全栈：db + api + web（前端 nginx 把 /api 反代给 api，同源无 CORS）。
+#
+# 用法（首次）：
 #   cd deploy
-#   copy .env.example .env      # 首次
-#   docker compose up -d db
-#   docker compose ps           # 等到 healthy
+#   copy .env.example .env          # 改掉 POSTGRES_PASSWORD 与 EAW_SECRET_KEY
+#   docker compose up -d --build
+#   docker compose ps               # 等 db / api / web 都 healthy
+#   docker compose exec api python scripts/reset_demo.py --yes   # 灌演示数据（**会清库**）
+#   docker compose exec api python scripts/kb_reseed.py          # 知识库 6 篇（走 HTTP，api 要在跑）
+#
+# 端口只绑 127.0.0.1：公网只该看到 web（80）。库和 api 从外面直接连不到，
+# 要连库就用 `ssh -L` 或 `docker compose exec db psql`。
 
 services:
   db:
@@ -18,10 +24,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置：请先复制 .env.example 为 .env}
       TZ: UTC
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     command:
       - postgres
-      # 统一 UTC：DB 存 UTC，业务日按 Asia/Shanghai 换算（plan §3.3 通用规则）
+      # 统一 UTC：DB 存 UTC，业务日按 Asia/Shanghai 换算（plan §3.3）
       - -c
       - timezone=UTC
       - -c
@@ -36,6 +42,60 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 10s
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    image: eaw-api:local
+    container_name: eaw-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      EAW_APP_ENV: ${EAW_APP_ENV:-prod}
+      EAW_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-eaw}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-eaw}
+      EAW_SECRET_KEY: ${EAW_SECRET_KEY:?EAW_SECRET_KEY 未设置：prod 下必须给 32 位以上的随机串}
+      EAW_LOG_LEVEL: ${EAW_LOG_LEVEL:-INFO}
+      EAW_BUSINESS_TIMEZONE: ${EAW_BUSINESS_TIMEZONE:-Asia/Shanghai}
+      # 服务器不跑本地模型：默认 off（关键词检索兜底），配了 key / 端点再改 remote
+      EAW_EMBED_PROVIDER: ${EAW_EMBED_PROVIDER:-off}
+      EAW_RERANK_PROVIDER: ${EAW_RERANK_PROVIDER:-off}
+      # 没有域名与证书的机器**必须**置 true，否则浏览器拒收登录 Cookie；
+      # 上了 HTTPS 就改回 false（那时 Cookie 会带 __Host- 前缀 + Secure）
+      EAW_INSECURE_HTTP: ${EAW_INSECURE_HTTP:-false}
+      EAW_LLM_BASE_URL: ${EAW_LLM_BASE_URL:-}
+      EAW_LLM_API_KEY: ${EAW_LLM_API_KEY:-}
+      EAW_LLM_MODEL: ${EAW_LLM_MODEL:-gpt-4o-mini}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: eaw-web:local
+    container_name: eaw-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
       start_period: 10s
 
 volumes:
