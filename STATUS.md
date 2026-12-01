@@ -52,7 +52,9 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
-**CI 在 `c0e5270` 双 job 全绿**（[run 46710087719](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46710087719)，
+**CI 在 `ac4eeab` 双 job 全绿**（[run 46732125915](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46732125915)，
+2026-12-02 03:57→04:03，**358 测试**）：就是 D-036 / D-037 那一轮。
+上一个绿点 `c0e5270`（[run 46710087719](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46710087719)，
 2026-12-02 02:02→02:09）：backend 全过（`ruff check .` / `ruff format --check .` / mypy / 迁移 up-down-up /
 **353 测试**）+ frontend 全过（锁定安装 / vue-tsc / 生产构建，56 秒）——这一轮就是期四补丁上线那次推送。
 上一个绿点 `f2e21a1`（[run 46699649564](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46699649564)）：
