@@ -55,7 +55,7 @@
   `kb_provider_probe.py`（期四补丁 B：档位解析）/ `ai_secret_roundtrip.py`（D：存 key → reset_demo → key 还在）
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
-+ <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` 已推。
++ <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` / `phase3` / `phase4` / `phase4-1` 都已推。
 **CI 在 `dd67c1c` 双 job 全绿**（[run 46751602178](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46751602178)，
 2026-12-02 05:41→05:47）：D-039 回显那一轮，**363 测试**（backend 6 分 6 秒、frontend 47 秒）。
 上一个绿点 `892d45b`（[run 46738707504](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46738707504)，
@@ -429,7 +429,7 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
 | 测试 | `uv run pytest`（**363 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
-| 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
+| 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` / `phase3` / `phase4` / `phase4-1` 四期都打了 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
 | 本机服务 | 后端 = 后台 job `pwsh-3874f1a3711148e8`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-0083eb47e4484186`（3730）。重启电脑后两个都要重开 |
 | `.env` 现状 | `backend/.env` 与 `repo/deploy/.env` 都填了 DeepSeek + 百炼两串 key（用户提供，**不进 Git**）；两份都设成 `remote` 档 + 本地/云端模型名分开；服务器 `~/eaw/deploy/.env` 同样已配好（key 也填了） |
