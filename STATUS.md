@@ -43,6 +43,9 @@
   **D-025 ~ D-039**
 - ✅ 4A / 4B / 4C-1 / 4C-2 / 4D 的提交见本节下方 CI 段；全量测试 **363 passed**
   （期四补丁 B 加 9 条、C 加 6 条、D 加 16 条、E 加 3 条、D-039 加 5 条）
+- ✅ **仓库侧收尾（2026-12-02 20:xx）**：`README.md` 重写成对外版本——mermaid 部署图 + 后端分层图 +
+  「AI 问一句」时序图、6 张界面截图（`docs/evidence/readme/`）、实测数字全部重测
+  （镜像 457 MB / 78 MB、稳态内存 ≈150 MiB）、已知限制按现状改写；服务器补上 D-039 镜像
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
@@ -428,9 +431,9 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` 已推 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
-| 本机服务 | 后端 = 后台 job `pwsh-ed2edc517f614d88`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-91e28df30da8477b`（3730）。重启电脑后两个都要重开 |
+| 本机服务 | 后端 = 后台 job `pwsh-3874f1a3711148e8`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-0083eb47e4484186`（3730）。重启电脑后两个都要重开 |
 | `.env` 现状 | `backend/.env` 与 `repo/deploy/.env` 都填了 DeepSeek + 百炼两串 key（用户提供，**不进 Git**）；两份都设成 `remote` 档 + 本地/云端模型名分开；服务器 `~/eaw/deploy/.env` 同样已配好（key 也填了） |
 | 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；`2026-12-02 05:1x` 刚跑过 `reset_demo --yes` + `kb_reseed`，采购角色的 `inv:warn` 已复原（四个账号都是 `status=1`、菜单回到种子状态） |
 | 已知小问题 | 暂无。上一版记的「模型接入只回显页面值」已由 D-039 修掉；"停用/启用没真点"也已补验 |
 | 已知坑 | `AGENTS.md` §5（环境 **28** 条）+ **§6（我自己反复犯的 11 条）**，都踩过 |
-| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 已两次重建镜像**：迁移 `0013` 在跑、向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组 |
+| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 共三次重建镜像**，最近一次 20:1x 把 **D-039** 也带上去了（api / web 都换、`0013` 在跑、三容器 healthy、`/healthz` 200）；向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组。镜像实测 **api 457 MB / web 78 MB**，稳态内存 **≈150 MiB**（api 102 + db 45 + web 4） |
