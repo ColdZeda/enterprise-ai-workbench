@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172a42">
+  <meta name="description" content="从铝板补货草稿到采购、入库和付款，通过真实界面了解企业 AI-ERP 的人工审批、工具权限与付款防重。">
+  <title>企业 AI-ERP 管理工作台 · 蔡正达</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="showcase.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#journey">跳到采购流程</a>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="#top"><i class="brand-mark" aria-hidden="true"></i>企业 AI 工作台</a>
+    <nav aria-label="项目导航"><a href="#journey">单据流程</a><a href="#engineering">后端实现</a><a class="nav-code" href="https://github.com/ColdZeda/enterprise-ai-workbench">源码 ↗</a></nav>
+  </div></header>
+  <main>
+    <section class="hero"><div class="wrap hero-grid">
+      <div class="hero-copy"><p class="eyebrow">蔡正达 <span>/</span> Python 后端与 AI 应用</p>
+        <h1>企业 AI-ERP<br>管理工作台</h1>
+        <p class="lead">铝板库存降到 90，安全线是 100。助手查库存和采购价，起草一张补 10 件的申请。采购员核对依据后建单，审批、收货和付款由相应岗位办理。</p>
+        <a class="cta" href="#journey">查看采购流程 <span aria-hidden="true">↓</span></a>
+      </div>
+      <article class="document" aria-label="演示草稿摘要"><div class="doc-top"><span class="doc-tag">待人工确认</span><span class="mono">AI DRAFT / #1</span></div>
+        <h2>铝板补货草稿</h2><p class="material"><span class="mono">IT-002</span>　铝板 2 mm</p>
+        <dl class="doc-lines"><div><dt>库存 / 安全线</dt><dd>90 / 100</dd></div><div><dt>建议采购</dt><dd>10 × ¥215.00</dd></div><div><dt>供应商账期</dt><dd>30 天</dd></div></dl>
+        <div class="doc-total"><span>建议金额</span><strong><small>¥</small>2,150.00</strong></div>
+      </article>
+    </div></section>
+    <div class="wrap">
+      <section class="journey" id="journey" aria-labelledby="journey-title">
+        <div class="section-heading"><div><p class="kicker">采购流程</p><h2 id="journey-title">从补货建议到付款入账</h2></div><p>点选环节查看真实操作界面。每张截图标明当时的演示单据。</p></div>
+        <nav class="steps" aria-label="选择采购环节"><a href="#stage-draft" data-stage="draft">补货草稿</a><a href="#stage-approval" data-stage="approval">采购审批</a><a href="#stage-stock" data-stage="stock">收货入库</a><a href="#stage-payment" data-stage="payment">付款登记</a></nav>
+        <div class="gallery">
+          <article class="stage" id="stage-draft" data-panel="draft"><div class="stage-note"><p class="record">AI 草稿 #1 · IT-002</p><h3>点确认前，先核对采购依据</h3><p>采购员可以查到建议数量依据的库存、安全线、采购价和供应商账期。确认时，后端重新校验权限、草稿版本和依据快照，再计算金额。</p><p class="detail">确认后生成采购申请草稿。提交审批是下一步人工操作。</p></div>
+          <figure><a class="zoom" href="img/draft.webp"><img src="img/draft.webp" width="615" height="643" alt="铝板补货草稿，数量 10、单价 215，附库存与价格依据及人工确认入口"></a><figcaption>草稿详情 <a class="zoom" href="img/draft.webp">放大截图 ⤢</a></figcaption></figure></article>
+          <article class="stage" id="stage-approval" data-panel="approval"><div class="stage-note"><p class="record">采购申请 PR-20261129-0004</p><h3>审批和收货，各自记录状态</h3><p>这张人工创建的申请采购 100 个内六角螺丝，每个 ¥0.35。审批通过后金额为 ¥35，版本从 v1 变为 v2，此时收货状态仍为「未收货」。</p><p class="detail">继续看「收货入库」，可以在 IT-001 的库存流水中看到这批货。</p></div>
+          <figure><a class="zoom" href="img/approval.webp"><img src="img/approval.webp" width="718" height="399" loading="lazy" alt="申请单 PR-20261129-0004 已审批通过，金额 35 元，状态为未收货"></a><figcaption>采购申请详情 <a class="zoom" href="img/approval.webp">放大截图 ⤢</a></figcaption></figure></article>
+          <article class="stage" id="stage-stock" data-panel="stock"><div class="stage-note"><p class="record">收货单 RC-20261129-0003 · IT-001</p><h3>收货 100 个，库存从 600 变为 700</h3><p>仓管员确认整单收货后，系统登记收货单、增加库存并生成 ¥35 的应付账款。这些操作在同一笔数据库事务里完成。</p><p class="detail">流水保留变动前后的数量，以及对应的收货明细，方便事后核账。</p></div>
+          <figure><a class="zoom" href="img/stock.webp"><img src="img/stock.webp" width="679" height="231" loading="lazy" alt="IT-001 库存流水显示收货 100 个，数量从 600 增至 700"></a><figcaption>库存流水 <a class="zoom" href="img/stock.webp">放大截图 ⤢</a></figcaption></figure></article>
+          <article class="stage" id="stage-payment" data-panel="payment"><div class="stage-note"><p class="record">独立付款样例 · 应付 #2</p><h3>分两次付款，每笔都对得上余额</h3><p>这张应付共 ¥1,887，已付 ¥800。财务登记余款 ¥1,087 后结清。验收时用同一幂等键连续提交三次，系统只登记一笔付款。</p><p class="detail">服务端锁住应付记录，校验未付余额。重试返回原付款单，超额付款会被拒绝。</p></div>
+          <figure><a class="zoom" href="img/payment.webp"><img src="img/payment.webp" width="480" height="351" loading="lazy" alt="付款登记对话框显示总额 1887 元、已付 800 元、未付 1087 元"></a><figcaption>付款登记 <a class="zoom" href="img/payment.webp">放大截图 ⤢</a></figcaption></figure></article>
+        </div>
+      </section>
+      <section class="engineering" id="engineering" aria-labelledby="engineering-title">
+        <div class="section-heading"><div><p class="kicker">后端实现</p><h2 id="engineering-title">AI 的权限和单据的一致性</h2></div><p>Python · FastAPI · SQLAlchemy 2.0 · PostgreSQL · Vue 3</p></div>
+        <div class="decisions">
+          <details open><summary>助手能用哪些工具？</summary><div class="answer"><p>四个工具查库存、供应商、最近五笔采购价和待审批申请，两个工具起草或修改采购草稿。工具按当前场景开放，权限由服务端注册表决定。审批和付款只能通过人工业务接口办理。</p><a href="https://github.com/ColdZeda/enterprise-ai-workbench/tree/main/backend/app/ai/tools">查看工具定义 ↗</a></div></details>
+          <details><summary>重复确认一份草稿，会建两张单吗？</summary><div class="answer"><p>确认时锁定草稿行。若已建单，返回关联的采购申请。数据库还限制同一来源草稿只能对应一张申请。付款采用另一条规则，按客户端幂等键识别重试。</p><a href="https://github.com/ColdZeda/enterprise-ai-workbench/blob/main/backend/app/services/draft.py">查看草稿确认逻辑 ↗</a></div></details>
+          <details><summary>怎样验证和交付？</summary><div class="answer"><p>CI 运行 363 个后端测试，并验证数据库迁移能升级、回滚、再升级。部署包含数据库、API 和前端三个容器，2 vCPU 实测冷启动 18 秒，稳态内存约 150 MiB。</p><a href="https://github.com/ColdZeda/enterprise-ai-workbench/blob/main/STATUS.md">查看验收记录 ↗</a></div></details>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap"><p><strong>数据说明</strong> 金额、数量和截图取自项目演示环境。付款指 ERP 内部的账务登记。</p><div class="foot-links"><span><strong>项目源码</strong> <a href="https://github.com/ColdZeda/enterprise-ai-workbench">GitHub</a> · <a href="https://gitee.com/ColdZeda/enterprise-ai-workbench">Gitee</a></span><a href="#top">回到页首 ↑</a></div></footer>
+  <dialog id="viewer" aria-labelledby="viewer-name"><header><strong id="viewer-name">运行截图</strong><form method="dialog"><button type="submit">关闭 ×</button></form></header><div class="viewer-body"><img id="viewer-img" alt=""></div></dialog>
+</body>
+</html>
