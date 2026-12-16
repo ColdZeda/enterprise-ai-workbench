@@ -28,9 +28,10 @@ from sqlalchemy import (
     SmallInteger,
     String,
     UniqueConstraint,
+    select,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.core.db import Base
 from app.models.base import EnterpriseScopedMixin, TimestampMixin
@@ -143,6 +144,14 @@ class PurchaseRequest(Base, TimestampMixin, EnterpriseScopedMixin):
     supplier_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("md_supplier.id", ondelete="RESTRICT"), nullable=False
     )
+    # 只读派生字段：页面要显示供应商名，但收货等角色没有 md:supplier 菜单。
+    # 这是相关子查询、不是数据库列（不改表），不放大供应商主数据的读权限。
+    supplier_name: Mapped[str] = column_property(
+        select(Supplier.name)
+        .where(Supplier.id == supplier_id)
+        .correlate_except(Supplier)
+        .scalar_subquery()
+    )
     approval_status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=text("'draft'")
     )
@@ -240,6 +249,14 @@ class Receipt(Base, TimestampMixin, EnterpriseScopedMixin):
     receipt_no: Mapped[str] = mapped_column(String(32), nullable=False)
     request_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("pr_request.id", ondelete="RESTRICT"), nullable=False
+    )
+    # 同上：收货单只存 request_id，供应商名从来源申请带出来（只读派生，不是新列）。
+    supplier_name: Mapped[str] = column_property(
+        select(Supplier.name)
+        .join(PurchaseRequest, PurchaseRequest.supplier_id == Supplier.id)
+        .where(PurchaseRequest.id == request_id)
+        .correlate_except(Supplier, PurchaseRequest)
+        .scalar_subquery()
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'posted'"))
     received_at: Mapped[datetime] = mapped_column(

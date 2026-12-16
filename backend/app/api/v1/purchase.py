@@ -4,6 +4,7 @@
 - 看/建/改申请 → `purchase:request`
 - 审批 → `purchase:approve`
 - 收货与撤销 → `inv:stock`（仓管的活，不是采购的活）
+- 待收货入口和收货 / 撤销动作均为仓库视角（全企业、不套部门范围），见 D-042
 """
 
 from __future__ import annotations
@@ -200,6 +201,33 @@ async def list_receipts(
             total=total,
             page=page,
             page_size=page_size,
+        ).model_dump()
+    )
+
+
+@router.get("/receipts/pending", response_model=ApiEnvelope, summary="待收货申请（仓库视角）")
+async def list_pending_receipts(
+    principal: StockAccess,
+    session: SessionDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ApiEnvelope:
+    """以 inv:stock 为准的待收货入口：全企业已通过且未收满，不借采购申请列表的权限/范围。"""
+    rows, total = await purchase_service.list_pending_receipt_requests(
+        session, page=page, page_size=page_size
+    )
+    grouped = await purchase_service.items_by_request(session, [row.id for row in rows])
+    items = [
+        RequestOut.model_validate(row).model_copy(
+            update={
+                "items": [RequestItemOut.model_validate(line) for line in grouped.get(row.id, [])]
+            }
+        )
+        for row in rows
+    ]
+    return ok(
+        PageResult[RequestOut](
+            items=items, total=total, page=page, page_size=page_size
         ).model_dump()
     )
 

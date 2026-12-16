@@ -36,6 +36,7 @@ from app.models.purchase import (
     APPROVAL_PENDING,
     APPROVAL_REJECTED,
     APPROVAL_SECOND_LEVEL_THRESHOLD,
+    RECEIPT_STATUS_FULL,
     RECEIPT_STATUS_NONE,
     Item,
     PurchaseApproval,
@@ -148,15 +149,28 @@ async def create_request(
 
 
 async def get_request(
-    session: AsyncSession, principal: Principal, request_id: int, *, for_update: bool = False
+    session: AsyncSession,
+    principal: Principal,
+    request_id: int,
+    *,
+    for_update: bool = False,
+    check_scope: bool = True,
 ) -> PurchaseRequest:
+    """按 ID 取申请；默认做数据范围判断。
+
+    `check_scope=False` 只留给以 `inv:stock` 为准的仓库收货动作（`post_receipt` /
+    `reverse_receipt`）：收货是跨部门的仓库动作，和 `so:ship` 的 `ship_order` 同口径。
+    普通申请 CRUD / 审批不得传 False。
+    """
     stmt = select(PurchaseRequest).where(PurchaseRequest.id == request_id)
     if for_update:
         stmt = stmt.with_for_update()
     request = (await session.execute(stmt)).scalar_one_or_none()
     if request is None:
         raise NotFoundError("采购申请不存在")
-    if not ensure_visible(principal, dept_id=request.dept_id, owner_id=request.applicant_id):
+    if check_scope and not ensure_visible(
+        principal, dept_id=request.dept_id, owner_id=request.applicant_id
+    ):
         raise NotFoundError("采购申请不存在")
     return request
 
@@ -186,6 +200,43 @@ async def list_requests(
         stmt.order_by(PurchaseRequest.id.desc()).offset((page - 1) * page_size).limit(page_size)
     )
     return list(result.scalars().all()), int(total or 0)
+
+
+async def list_pending_receipt_requests(
+    session: AsyncSession, *, page: int = 1, page_size: int = 20
+) -> tuple[list[PurchaseRequest], int]:
+    """仓库视角的待收货申请：全企业「已通过且未收满」。
+
+    刻意**不套数据范围**：收货是 `inv:stock` 的仓库动作，仓管要能看到所有部门的申请；
+    准入由路由上的 `require_menu(Menu.STOCK)` 负责（与销售待出库 `for_shipping` 同理）。
+    这不是采购申请列表的替代品。
+    """
+    stmt = select(PurchaseRequest).where(
+        PurchaseRequest.approval_status == APPROVAL_APPROVED,
+        PurchaseRequest.receipt_status != RECEIPT_STATUS_FULL,
+    )
+    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    result = await session.execute(
+        stmt.order_by(PurchaseRequest.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    )
+    return list(result.scalars().all()), int(total or 0)
+
+
+async def items_by_request(
+    session: AsyncSession, request_ids: list[int]
+) -> dict[int, list[PurchaseRequestItem]]:
+    """批量取多张申请的明细（待收货列表要一次带全，避免逐单 N+1 和借详情接口）。"""
+    if not request_ids:
+        return {}
+    result = await session.execute(
+        select(PurchaseRequestItem)
+        .where(PurchaseRequestItem.request_id.in_(request_ids))
+        .order_by(PurchaseRequestItem.request_id, PurchaseRequestItem.line_no)
+    )
+    grouped: dict[int, list[PurchaseRequestItem]] = {}
+    for item in result.scalars().all():
+        grouped.setdefault(item.request_id, []).append(item)
+    return grouped
 
 
 def _check_version(request: PurchaseRequest, expected: int) -> None:

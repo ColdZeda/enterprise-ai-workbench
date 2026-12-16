@@ -1,23 +1,24 @@
-# phase6 — 试用反馈：演示数据与个人中心（2026-12-17）
+# phase6 — 试用反馈：演示数据 / 个人中心 + 两条权限 403（2026-12-17）
 
 > 前四期与期四补丁都已封口；期五（展示包）由用户自己做，不在本仓库范围。
-> 2026-12-16 晚用户在已部署的演示站上试用，发来截图提了一批问题，
-> 这是在那之后**新开的一期**（编号接着叫期六）。这一期先修「看得见的演示数据」，
-> 权限问题只分析、不改代码。
+> 2026-12-16 晚用户在已部署的演示站上试用，发来截图提了一批问题，这是在那之后新开的一期（编号接着叫期六）。
+> 先做「演示数据与个人中心回显」（D-040，提交 `70c03d2`）；2026-12-17 用户确认后，续做两条权限 403
+> （D-041 / D-042）。**用户已验收本地 demo（2026-12-17 01:12）**，本轮进入提交 / CI / 上线收尾；
+> 具体提交号、CI 与上线结果以 `STATUS.md` 为准。
 
 ## 触发：用户发现的 7 个问题
 
-| # | 用户看到的 | 核查结论 | 这轮 |
+| # | 用户看到的 | 核查结论 | 状态 |
 |---|---|---|---|
-| F1 | 几个账号的**个人中心**资料一模一样（admin / 18888888888 / 502431556@qq.com / 超级管理员） | 属实。`PersonalCenter.vue` 里硬编码了一份 admin 的假资料；服务器 `sys_user` 的 phone / email 本来就是 NULL | **已修**（回显） |
-| F2 | 点「保存」提示“修改成功”，刷新后却什么都没变 | 属实。`EditInfo.vue` 校验完只弹成功提示、不调任何接口；`EditPassword.vue` 也一样（后端 `/auth/change-password` 其实早就有） | 未修 |
+| F1 | 几个账号的**个人中心**资料一模一样（admin / 18888888888 / 502431556@qq.com / 超级管理员） | 属实。`PersonalCenter.vue` 里硬编码了一份 admin 的假资料；服务器 `sys_user` 的 phone / email 本来就是 NULL | **已修**（回显，D-040） |
+| F2 | 点「保存」提示“修改成功”，刷新后却什么都没变 | 属实。`EditInfo.vue` 校验完只弹成功提示、不调任何接口；`EditPassword.vue` 也一样（后端 `/auth/change-password` 其实早就有） | 未修（见 candidates） |
 | F3 | 头像换不了，所有人都是同一张卡通头像 | 属实。模板自带 `avatar.jpg`；`sys_user` 没有头像字段，`saveAvatar` 只 `console.log(base64)`，没有上传接口 | **已换静态头像**；上传未做 |
 | F4 | 锁屏弹窗里写着「Archer」；不知道锁屏密码是什么 | 属实（模板假名）。锁屏密码**不是账号密码**：是点「锁定屏幕」时当场设的临时密码，存在浏览器 localStorage 的 `lock` 里，与服务器无关 | 未改名字；只解释 |
 | F5 | 四个账号口令都是 `Eaw@2026demo` | 属实。种子 `DEMO_PASSWORD` 写死，登录页提示也写着它 | **已改** `testtest` |
-| F6 | `sales01` 进「合伙人」页提示「缺少功能权限：system:user」 | 属实。`Partner/Index.vue` 的 `onMounted` 无条件调 `loadUsers()` → `GET /org/users` 要 `system:user`，销售没这个码 | 未修（见下） |
-| F7 | `wh01` 进「库存 → 收货」提示「缺少功能权限：md:supplier」 | 属实。`Receipts.vue` 的 `loadLookups()` 调 `GET /md/suppliers` 要 `md:supplier`，仓管没有；异常把后面的列表加载也打断了 | 未修（见下） |
+| F6 | `sales01` 进「合伙人」页提示「缺少功能权限：system:user」 | 属实。`Partner/Index.vue` 的 `onMounted` 无条件调 `loadUsers()` → `GET /org/users` 要 `system:user`，销售没这个码 | **已修**（D-041 / D-042） |
+| F7 | `wh01` 进「库存 → 收货」提示「缺少功能权限：md:supplier」 | 属实。`Receipts.vue` 的 `loadLookups()` 调 `GET /md/suppliers` 要 `md:supplier`，仓管没有；异常把后面的列表加载也打断了 | **已修**（D-042） |
 
-## 已改（2026-12-17，本地 dev；决策见 `plan-changes.md` D-040）
+## 已改（D-040，本地 dev；提交 `70c03d2`）
 
 - **手机号 / 邮箱**（写进 `app/seed/__init__.py`，四个账号各不相同）：
   admin `13800000001` / `admin@example.com`；
@@ -32,56 +33,84 @@
   `PersonalCenter.vue` 改读 `userStore.getUserInfo`（不再用硬编码）；基本信息表单初值也映射真实值。
 - **头像保存按钮**改成如实提示「头像修改还没接入」，不再假装成功（`EditInfo` / `EditPassword` 的按钮仍是旧占位，见下）。
 
+## 2026-12-17 续修：两条权限 403（D-041 / D-042）
+
+### sales01 的「合伙人」页（D-041）
+
+- **直接原因**：页面的「登记业绩」要选一个员工，`onMounted` 里的 `loadUsers()` 无条件调 `GET /org/users`；
+  该接口要 `system:user`，销售不该有这个员工管理权限。代码本来已退化成“只能给自己登记”，但请求发出去了，
+  全局 axios 拦截器仍会弹 403 toast。
+- **改法（只改前端）**：`Partner/Index.vue` 的 `loadUsers()` 开头判 `userStore.hasMenu('system:user')`，
+  没有就不发请求；`users=[]` / `canPickUser=false`，登记业绩退回「我自己」。
+- 改法 2（只回 `id + 姓名` 的候选人接口）不做，已记 `candidates.md` 并标「非必要」；
+  不给销售 `system:user`。
+
+### wh01 的「收货」链（D-042，三层）
+
+- **直接原因**：为显示供应商名调 `GET /md/suppliers`（要 `md:supplier`，仓管没有），异常抛出后 `load()`
+  停止，后面的「待收货」「收货单」都不加载；再往后，「待收货」借用 `GET /purchase/requests` 要
+  `purchase:request`，并且仓管的数据范围是本部门，看不到采购部 / 总经办的申请。后端整单收货原本只要
+  `inv:stock`，但它内部 `get_request()` 的 `ensure_visible` 也会把跨部门申请挡成 404。
+- **以「收货是仓库的动作」为准，对齐 `so:ship` 的跨部门出库口径**：
+
+1. **前端守卫止血**：`Inventory/Receipts.vue` 的 `loadLookups()` 先判 `md:item` / `md:supplier` 再请求，
+   两条 lookup 用 `Promise.allSettled` 并发，任何一条失败都不打断主列表。`wh01` 不再请求
+   `md:supplier`，也不再有 403 toast。
+2. **供应商名由接口带**：`RequestOut` / `ReceiptOut` 增加 `supplier_name`（只读派生字段，
+   SQLAlchemy `column_property` 相关子查询，不改表、不加迁移）；申请列表 / 详情 / 动作返回与收货单列表 /
+   详情 / 收货 / 撤销返回都带。收货页改读 `supplier_name`，收货单列表也新增了「供应商」列。
+3. **独立的仓库待收货入口**：新增 `GET /purchase/receipts/pending`
+   （`require_menu(Menu.STOCK)` → `inv:stock`）：全企业 `approval_status='approved'` 且
+   `receipt_status != 'full'` 的申请，不套部门数据范围，按 id 倒序分页，并批量带明细 `items`。
+   `Receipts.vue` 改调这个入口；「整单收货」确认框直接用行里的 `items`，不再为拿明细去调
+   `purchase:request` 的 `/requests/{id}`。
+   **权限口径**：`post_receipt` 与 `reverse_receipt` 取申请时用 `get_request(..., check_scope=False)`，
+   有 `inv:stock` 的仓管可以跨部门收货 / 撤销；普通申请 CRUD / 审批仍走原权限 + 数据范围，没有放大。
+   没有新增表 / 迁移，也没有给 `wh01` 加 `purchase:request` / `md:supplier`，没有给 `sales01` 加 `system:user`。
+
 ## 还没改（记在 `docs/candidates.md`）
 
 - **个人中心的写入口**：「保存」基本信息和「确认修改」口令仍只弹成功、不调接口。
   后端改密接口已有、前端 `changePasswordApi` 也导出过，只差接线。
 - **头像上传 / 按用户存头像**：没有 `sys_user.avatar` 字段，也没有上传接口；现在统一一张静态纯黑图。
 - **锁屏页 / 锁屏弹窗的名字**还是模板硬编码的「Archer」。
-- **`sales01` 合伙人页的 403**：页面无条件拉 `/org/users`（要 `system:user`），销售没有 → 全局 axios
-  拦截器弹 toast。功能没坏（「登记业绩」里只能选自己），但提示不该出现。
-- **`wh01` 收货页不通**：`md:supplier` 403 让 `load()` 中断；就算过了这关，「待收货」还要
-  `purchase:request`，且数据范围是本部门（仓储部）看不到采购部 / 总经办的申请。
-  后端「整单收货」接口只要 `inv:stock`（他有）——「仓管负责收货」的意图在，周边读权限没配套。
-- **服务器未同步**：线上跑的还是期四补丁 D-039 那一版（旧资料、旧口令、旧头像）。
-
-## 两个权限问题怎么改（只给方案，这轮没动代码）
-
-### sales01 的「合伙人」页
-
-- **直接原因**：页面的「登记业绩」要选一个员工，`onMounted` 里 `loadUsers()` 无条件调 `GET /org/users`。
-  `/org/users` 的准入是 `system:user`——员工管理权限，不该给销售。代码已经退化成“只能给自己登记”，
-  但请求发出去了，全局拦截器照样弹错。
-- **改法**：
-  1. 前端 `loadUsers()` 前判 `hasMenu('system:user')`，没有就不请求（`users=[]`，用回“我自己”的默认项）；
-  2. 想让有 `partner:performance` 的人也能给别的合伙人登记时，再考虑后端加一个**只回
-     id + 姓名**的候选人接口，别复用员工列表（那会连带出手机号、邮箱）。
-
-### wh01 的「收货」页
-
-- **直接原因**：页面为了显示供应商名调 `GET /md/suppliers`（要 `md:supplier`，仓管没有），
-  异常被抛出后 `load()` 停止，后面的「待收货」「收货单」都不加载。再往后，「待收货」调
-  `GET /purchase/requests` 要 `purchase:request`，并且数据范围（本部门）也看不到采购部 / 总经办的申请。
-- **改法（分三层）**：
-  1. 前端先止血：`loadLookups()` 里没有 `md:supplier` 就不请求；单条 lookups 失败别打断主列表
-     （当前 `load()` 直接 `await` 没有兜底）；
-  2. 供应商名的来源：让申请 / 收货接口直接返回 `supplier_name`（快照或 join），或加一个只回名字的只读接口——
-     不要为了“显示名字”给仓管整个供应商主数据权限；
-  3. 「待收货」列表单独给一个以 `inv:stock` 为准的入口（如 `/purchase/receipts/pending`，全企业的已批准未收货单），
-     不借用要 `purchase:request` + 本部门范围的采购申请列表。这个要改后端权限口径，需单独确认。
+- **服务器未同步**：线上跑的还是期四补丁 D-039 那一版（旧资料、旧口令、旧头像，也没有 D-041 / D-042）。
 
 ## 验证
 
-- 本机 `http://localhost:3730`，四个账号 `testtest` 登录成功（旧口令 401）；
-- 四个账号的个人中心文字逐个正确（姓名 / 手机 / 邮箱 / 角色），头像为纯黑；
-- `test_me_after_login` 增加 `phone / email / role_names` 断言；`pytest` 363 passed；ruff / mypy / `pnpm ts:check` / `pnpm build` 过；
-- 本轮只改了本地 dev 与仓库，**没有部署服务器**。
+- 后端：`uv run pytest` 全量通过（**365 条**，原 363 + D-042 新增 2 条）；`uv run ruff check .`、
+  `uv run ruff format --check .` 过；`uv run mypy app`（126 文件）干净。
+- 前端：`pnpm ts:check` 过；`pnpm build` 输出 `Build successful`（仓库里仍有一些**既有**的 prettier
+  告警，非本轮修改文件）。
+- 新增的 2 条后端用例：`tests/test_purchase_chain.py` 的
+  `test_wh01_pending_receipts_are_company_wide_with_supplier_name`（wh01 用 inv:stock 看到外部门申请、
+  列表/详情/收货/撤销都带 `supplier_name`、能收能撤，申请列表 `/purchase/requests` 仍 403）与
+  `test_pending_receipts_requires_stock_menu`（sales01 调待收货入口 403）。
+- **真浏览器逐账号验收**（Playwright，`http://localhost:3730`，1440×900）：
+  - `sales01` → 合伙人页：网络里只有 `/partner/performances?page=1&page_size=10` 200；**没有**
+    `/org/users`、没有 403、没有权限 toast。「登记业绩」弹窗的合伙人下拉是 disabled 且显示「我自己」；
+    点「登记」后 toast 为「已登记，并生成一条待结算流水」。
+  - `wh01` → 库存→收货：网络里只有 `md/items` 与 `/purchase/receipts/pending` 200；**没有**
+    `/md/suppliers`、没有 `/purchase/requests`、没有 403 / 权限 toast。待收货（1）列出
+    `PR-20261217-0003`，供应商显示「宁波恒达五金有限公司」；点整单收货，确认框显示
+    `IT-001 内六角螺丝 M6 × 3.000`；确认后 toast「已生成收货单 RC-20261217-0003」、待收货（0）；
+    收货单列表出现该单及供应商；点撤销收货成功后 toast「已撤销」、状态「已撤销」，待收货回到（1）。
+  - 验证后已重灌，并**另外留了一张已批准未收货的 `PR-20261217-0003`**（buyer01 提的，SUP-001 / IT-001 × 3）
+    给 wh01 登录后直接点收货；它不是种子，`reset_demo.py --yes` 会清掉。当前 dev 还是 4 账号 / 6 篇 /
+    42 块（全部 remote 向量化）。
 
 ## 证据（`docs/evidence/phase6/`）
 
 | 截图 | 说明 |
 |---|---|
-| `personal-admin.png` / `personal-buyer01.png` / `personal-sales01.png` / `personal-wh01.png` | 四个账号各自的个人中心：昵称、手机号、邮箱、所属角色都是自己的（不再是同一份 admin），头像是纯黑圆图 |
 | `login.png` | 登录页提示改成「演示账号（口令 testtest）」 |
+| `personal-admin.png` / `personal-buyer01.png` / `personal-sales01.png` / `personal-wh01.png` | 四个账号各自的个人中心：昵称、手机号、邮箱、所属角色都是自己的，头像是纯黑圆图 |
+| `sales01-partner.png` | sales01 合伙人页的「业绩」tab：页面正常、没有权限 toast（无 `/org/users` 请求） |
+| `sales01-performance-dialog.png` | 「登记业绩」弹窗：合伙人下拉禁用，显示「我自己」 |
+| `wh01-receipts-pending.png` | wh01 的待收货（1）：`PR-20261217-0003`，供应商「宁波恒达五金有限公司」，无权限提示 |
+| `wh01-receive-confirm.png` | 整单收货确认框：明细「IT-001 内六角螺丝 M6 × 3.000」来自待收货行自带 `items` |
+| `wh01-receipts-after-receive.png` | 收货成功 toast「已生成收货单 RC-20261217-0003」，待收货（0） |
+| `wh01-receipts-list.png` | 收货单列表（新增供应商列）：新单 `RC-20261217-0003`、供应商「宁波恒达五金有限公司」 |
+| `wh01-receipts-reversed.png` | 撤销后：该单状态「已撤销」、toast「已撤销」；随后切回待收货为（1） |
 
-> 截图由本机 Playwright 逐个账号登录后截的（`localhost:3730`，1440×900），不是服务器上的画面。
+> 截图是本地 Playwright（Chromium，1440×900）逐账号登录后截的，`localhost:3730`，不是服务器上的画面。

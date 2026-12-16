@@ -1868,6 +1868,63 @@ D-029 原本就写的是"迁移 0013 同一条"。这一列 D 才开始用，但
 `wh01` 收货页与 `sales01` 合伙人页两处是既有缺陷，分析写进 `phase6.md` 与 `candidates.md`，本轮不动代码。
 服务器也没重上：线上仍是旧资料、旧口令、旧头像。
 
+## D-041 · 期六续：两条权限提示的处置决定（2026-12-17）
+
+D-040.5 里只分析未改的两条，用户 2026-12-17 给出了处置。
+
+### D-041.1 sales01 合伙人页：只改前端（选「改法 1」）
+
+- `Partner/Index.vue` 的 `loadUsers()` 前加 `hasMenu('system:user')` 守卫：没有就不发 `GET /org/users`；
+  `users=[]`、`canPickUser=false`，页面退回“登记业绩只能给自己”（原有逻辑已经在）。
+- **改法 2**（新增一个只回 `id + 姓名` 的候选人接口）**不做**，已记 `candidates.md` 并标「非必要」。
+- 不给销售 `system:user`。
+
+### D-041.2 wh01 收货页：三层全同意
+
+1. 前端守卫：`loadLookups()` 没有 `md:supplier` 就不请求；lookup 失败不打断主列表；
+2. 供应商名由申请 / 收货接口带 `supplier_name`（或只回名字的只读接口），不要给仓管供应商主数据权限；
+3. 以 `inv:stock` 为准的待收货入口 + `inv:stock` 的收货动作跳过「本部门」数据范围
+   （`post_receipt` → `get_request` → `ensure_visible` 现在会 404，要动后端口径）。
+
+### D-041.3 状态
+
+**决定已定，代码还没写**。用户准备手动 compact，之后再继续。
+当前工作区有**未提交**的文档改动（phase6 / candidates / STATUS / 本文 D-041）。用户明确要求：
+本地 demo 没做完之前不要 commit / push / 跑 CI。
+
+## D-042 · 期六续：wh01 收货链打通（2026-12-17）
+
+**触发**：D-041 用户确认的三层。`wh01` 只有 `inv:stock`（没有 `purchase:request` / `md:supplier`），
+数据范围是仓储部；原页面的待收货与申请详情都借用采购申请接口，既被菜单码挡，又被本部门范围挡住。
+这次以「收货是仓库的动作」为准，对齐 `so:ship` 的跨部门出库口径。
+
+### D-042.1 前端
+
+- `Partner/Index.vue`：`loadUsers()` 先判 `userStore.hasMenu('system:user')`；没有就不发
+  `GET /org/users`，`users=[]` / `canPickUser=false`，登记业绩退回「我自己」。
+- `Inventory/Receipts.vue`：
+  - lookups 改为先判 `md:item` / `md:supplier` 再请求，单条失败不打断主列表
+    （`Promise.allSettled`）；`wh01` 不再因为 `md:supplier` 403 把整页拖空。
+  - 待收货改调新入口 `GET /purchase/receipts/pending`（`inv:stock`，全企业）；行里自带 `items`，
+    「整单收货」确认框不再为拿明细去调 `purchase:request` 的 `/requests/{id}`。
+  - 供应商名改读接口的 `supplier_name`，不再依赖供应商主数据下拉。
+
+### D-042.2 后端（动权限口径）
+
+- `RequestOut` / `ReceiptOut` 增 `supplier_name`（只读派生字段，不改表）；
+  申请列表 / 详情 / 动作返回与收货单列表 / 详情 / 收货 / 撤销返回都带。
+- 新增 `GET /purchase/receipts/pending`（`require_menu(Menu.STOCK)`）：
+  `approval_status='approved' AND receipt_status != 'full'`，**不套数据范围**，
+  按 id 倒序分页，并带明细 `items`；准入只认 `inv:stock`，不借 `purchase:request`。
+- `post_receipt` 与 `reverse_receipt` 取申请时用 `get_request(..., check_scope=False)`：
+  `inv:stock` 的收货 / 撤销动作跨部门，和 `so:ship` 的 `ship_order(check_scope=False)` 同口径。
+  申请 CRUD / 审批仍走原来的 `purchase:request` + 数据范围，不放大。
+- 没有新增表 / 迁移；没有给 `wh01` 加 `purchase:request` / `md:supplier`，没有给 `sales01` 加 `system:user`。
+
+### D-042.3 状态
+
+已实施（本地 dev）。验证与截图见 `docs/phases/phase6.md`；未 commit / push / 跑 CI。
+
 
 
 

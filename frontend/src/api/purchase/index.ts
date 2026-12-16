@@ -21,6 +21,8 @@ export interface PurchaseRequest {
   dept_id: number | null
   applicant_id: number
   supplier_id: number
+  /** 接口只读带回的供应商名；不依赖供应商主数据下拉 */
+  supplier_name: string | null
   approval_status: ApprovalStatus
   receipt_status: ReceiptStatus
   total_amount: number | string
@@ -57,6 +59,14 @@ export const listRequestsApi = (params: {
   page_size?: number
 }): Promise<IResponse<PageResult<PurchaseRequest>>> => {
   return request.get({ url: '/purchase/requests', params })
+}
+
+/** 待收货申请（仓库视角）：只要 inv:stock，全企业已通过且未收满；行里带 items 与 supplier_name */
+export const listPendingReceiptsApi = (params: {
+  page?: number
+  page_size?: number
+}): Promise<IResponse<PageResult<PurchaseRequest>>> => {
+  return request.get({ url: '/purchase/receipts/pending', params })
 }
 
 export const getRequestApi = (id: number): Promise<IResponse<PurchaseRequest>> => {
@@ -117,6 +127,7 @@ export interface Receipt {
   id: number
   receipt_no: string
   request_id: number
+  supplier_name: string | null
   status: string
   received_at: string
   received_by: number

@@ -144,6 +144,8 @@ class RequestOut(BaseModel):
     dept_id: int | None
     applicant_id: int
     supplier_id: int
+    # 接口返回的只读名字；不从客户端接收，也不新增数据库列
+    supplier_name: str | None = None
     approval_status: str
     receipt_status: str
     total_amount: Decimal
@@ -179,6 +181,7 @@ class ReceiptOut(BaseModel):
     id: int
     receipt_no: str
     request_id: int
+    supplier_name: str | None = None
     status: str
     received_at: datetime
     received_by: int

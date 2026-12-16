@@ -10,7 +10,7 @@
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
 4. `docs/phases/phaseN.md` —— 当前阶段（**`phase4-1.md` 已封口**：A~E 五块 + 上线 + 门槛全清；
    `phase4.md` 也封口。**期五展示包由用户自己做**，不在仓库范围；**当前是 `phase6.md`**（2026-12-17
-   试用反馈：演示数据与个人中心，只改了数据 / 回显，权限问题只分析）；红线之外的内容以 `STATUS.md` 为准
+   试用反馈：演示数据与个人中心回显已提交；两条权限 403 已修好并获用户验收，提交 / CI / 上线收尾见 `STATUS.md`）；红线之外的内容以 `STATUS.md` 为准
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -78,7 +78,7 @@
 | 依赖 | `uv sync`；本次安装用过镜像 `pypi.tuna.tsinghua.edu.cn`；前端 npm 镜像 `registry.npmmirror.com` |
 | 数据库 | PostgreSQL 16 + pgvector（**无 SQLite**）；容器 `eaw-db`，5432，卷 `eaw-pgdata` |
 | Docker 镜像 | Hub 直连会失败（`unexpected media type text/html`），走 `docker.m.daocloud.io` 拉后 `docker tag` |
-| 测试 | `uv run pytest`（**363** passed，约 5 分钟；`-m "not db"` 不连库。**用例一律不读开发者 `.env`**，见 §6 #11） |
+| 测试 | `uv run pytest`（**365** passed，约 5 分钟；`-m "not db"` 不连库。**用例一律不读开发者 `.env`**，见 §6 #11） |
 | 表数口径 | 文档里写"张表"**一律指业务表**（不含 `alembic_version`）。现状 **38 张**；plan §3.1 目标 39 张，差的 `kb_doc_version` **决定不做**（见 `plan-changes.md` D-020.1） |
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
@@ -140,4 +140,3 @@
 
 一旦出现这两种情况，**先停手**：同一类错当天第二次，或者改完没跑验证就往下写。
 停手时做的事：跑一遍门禁 → 把这条补进 §5 / §6 → 再继续。
-

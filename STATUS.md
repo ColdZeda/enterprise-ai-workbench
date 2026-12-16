@@ -1,10 +1,10 @@
 # STATUS
 
-> 更新于 2026-12-02。滚动覆盖，不追加历史。目标：10 秒读完。
+> 更新于 2026-12-17（晚）。滚动覆盖，不追加历史。目标：10 秒读完。
 
 ## 接手清单（上下文压缩后从这里开始）
 
-1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase4.md`
+1. 读 `AGENTS.md`（红线 + §5 环境陷阱 + **§6 我自己反复犯的错**）→ 本文件 → `docs/plan.md` §1/§12 → `docs/phases/phase6.md`
 2. **期一、期二封口，期三全部完成**（3-前置 / 3A-1 / 3A-2 / 3B / **3C**，证据分七段在 `phase3.md`）。
    下一站是**期四**（部署已降为可选：本地三容器 + 2C2G 只验 `remote` 档，见 D-012）。
    RAG 的取舍、实测数据和对外口径在 `docs/candidates.md` 的「3A-1 知识库：RAG 取舍与口径」，
@@ -13,7 +13,7 @@
    ```powershell
    cd repo\deploy; docker compose up -d db        # Docker Desktop 要先启动
    cd ..\backend; uv run pytest -m "not db"       # 不连库的快速自检
-   uv run pytest                                  # 全量 363 passed，约 5 分钟
+   uv run pytest                                  # 全量 365 passed，约 5 分钟
    ```
    ⚠️ 跑完测试要重灌（测试与 dev 同库，夹具会 TRUNCATE）。`app.seed` **不是**重置脚本，用这两条：
    `uv run python scripts/reset_demo.py --yes`（清 38 张表 + 5 个序列 + 灌种子）
@@ -30,7 +30,7 @@
 
 ## 现在在哪
 
-**期一 封口 · 期二 封口 · 期三 完成 · 期四 收官 · 期四补丁 封口 · 期六 演示数据修订（2026-12-17，进行中）**
+**期一 封口 · 期二 封口 · 期三 完成 · 期四 收官 · 期四补丁 封口 · 期六 试用反馈（2026-12-17，已验收，提交 / CI / 上线收尾中）**
 
 - `docs/phases/phase1.md`：任务与门槛全勾（含备份恢复演练），已封口
 - `docs/phases/phase2.md`：同上，含前端五件与无 key 降级演示
@@ -46,11 +46,13 @@
 - ✅ **仓库侧收尾（2026-12-02 20:xx）**：`README.md` 重写成对外版本——mermaid 部署图 + 后端分层图 +
   「AI 问一句」时序图、6 张界面截图（`docs/evidence/readme/`）、实测数字全部重测
   （镜像 457 MB / 78 MB、稳态内存 ≈150 MiB）、已知限制按现状改写；服务器补上 D-039 镜像
-- 🆕 `docs/phases/phase6.md`（2026-12-17，**进行中／本期只修演示数据**）：用户试用截图发现的 7 个问题——
-  四个演示账号的手机号 / 邮箱 / 头像 / 口令（现 `testtest`）已改，个人中心回显接上真数据
-  （`/auth/me` 补 `phone / email / role_names`）；**未改**：「保存基本信息」「修改密码」「头像上传」仍是占位，
-  两条权限 403（`sales01` 合伙人页要 `system:user` / `wh01` 收货页要 `md:supplier`）只做了分析。
-  决策 D-040，未改的已记 `candidates.md`
+- 🆕 `docs/phases/phase6.md`（2026-12-17，**进行中；用户已验收，提交 / CI / 上线收尾**）：用户试用的 7 个问题——
+  四个账号的资料 / 纯黑头像 / 口令 `testtest` / 个人中心回显已修（D-040，提交 `70c03d2`）；
+  `sales01` 合伙人页 403（D-041：前端 `hasMenu('system:user')` 守卫）与 `wh01` 收货链三层
+  （D-042：前端守卫 + 接口带 `supplier_name` + `inv:stock` 待收货入口 / 跨部门收货与撤销）**已由用户验收**；
+  还没做：个人中心保存 / 改密 / 头像上传、锁屏「Archer」。
+- ✅ **用户验收通过（2026-12-17 01:12）**：本轮改动进入提交 / 双远端 push / CI / 上线收尾；
+  用户说 README 不用改。尚未做：个人中心保存 / 改密 / 头像上传、锁屏「Archer」等（candidates）。
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
@@ -61,7 +63,9 @@
 
 **两个远端都在**：<https://github.com/ColdZeda/enterprise-ai-workbench>（`origin`，主）
 + <https://gitee.com/ColdZeda/enterprise-ai-workbench>（`gitee`，镜像）。tag `phase2` / `phase3` / `phase4` / `phase4-1` 都已推。
-**CI 在 `dd67c1c` 双 job 全绿**（[run 46751602178](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46751602178)，
+**最新 CI 绿点：`70c03d2`**（[run 49844716482](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/49844716482)，
+2026-12-17，双 job 全绿：backend 5 分 43 秒 / frontend 53 秒）；其后 D-041 / D-042 的提交、CI 与上线收尾见下方。
+更早的绿点 `dd67c1c`（[run 46751602178](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46751602178)，
 2026-12-02 05:41→05:47）：D-039 回显那一轮，**363 测试**（backend 6 分 6 秒、frontend 47 秒）。
 上一个绿点 `892d45b`（[run 46738707504](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/46738707504)，
 2026-12-02 04:31→04:37）：组织管理挪成顶级分组那一轮，**358 测试**。
@@ -125,7 +129,7 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
   同日夜把模型换成在售的 `deepseek-flash` / `qwen3.7-text-embedding-flash` / `qwen3.7-text-rerank`，
   让精排 key 留空即沿用向量那串（D-036），**`remote` 档已真跑通**；
   又把本地/云端模型名拆成两个字段（D-037，修掉"切到 local 却显示 qwen"），镜像已再次重建上线
-- **24 → 38 张业务表、30 个菜单码、363 个测试全绿**，ruff / mypy strict（126 文件）干净；
+- **24 → 38 张业务表、30 个菜单码、365 个测试通过**，ruff / mypy strict（126 文件）干净；
   前端 `ts:check` 与 `build` 通过
 
 真机验证过的两条主线（截图在 `docs/evidence/`）：
@@ -186,6 +190,20 @@ backend 16 步全过（5 分 12 秒）+ frontend 11 步全过（57 秒）。
     `docs/phases/phase4-1.md` 的「证据」各节（图 + 原文说明）可直接取用。
     原先计划的 `scripts/demo_up.ps1` / 90 秒脚本 / 录屏 / Pages 一并不做（验收口径「15 分钟点完动线」
     仍以 README 的启动段落为准）
+12. **期六 · 试用反馈（2026-12-17，用户已验收，收尾中）**——`docs/phases/phase6.md`。
+    **已提交**（`70c03d2`，CI run 49844716482 双绿）：4 个账号的手机号 / 邮箱（13800000001~04 / @example.com）、
+    口令 `testtest`、纯黑头像、个人中心回显（D-040）。
+    **本轮已做（D-041 / D-042，已获用户验收）**：
+    ① `sales01` 合伙人页 → `loadUsers()` 前加 `hasMenu('system:user')` 守卫，没有就不请求 `/org/users`；
+       改法 2（候选人接口）不做，candidates 标「非必要」；不给销售 `system:user`。
+    ② `wh01` 收货页三层 → `Receipts.vue` lookups 权限守卫 + `Promise.allSettled`；`RequestOut` / `ReceiptOut`
+       带 `supplier_name`；新增 `GET /purchase/receipts/pending`（`inv:stock`，全企业已通过未收满，带 `items`），
+       `post_receipt` / `reverse_receipt` 用 `get_request(check_scope=False)` 跨部门收货 / 撤销。
+    验证：`pytest` **365 条**全过（原 363 + 2 条新用例）；ruff / mypy / `ts:check` / `build` 过；
+    Playwright 真机：`sales01` 合伙人页无 403、能给自己登记；`wh01` 待收货 → 整单收货 → 收货单 → 撤销 → 待收货全通。
+    **下一步：按用户 2026-12-17 01:12 的验收指令提交 + 双远端 push + 等 CI + 上线；收尾结果补在此条。**
+    dev 库：重灌后另留 1 张已批准未收货的 `PR-20261217-0003` 给 wh01 点收货（非种子，重灌会清掉）。
+    还没做：个人中心保存 / 改密 / 头像上传、锁屏「Archer」等（见 candidates）。
 > 注意：`uv run pytest` 会 TRUNCATE 业务表（测试与 dev 同库），跑完要重灌：
 > `uv run python scripts/reset_demo.py --yes`（清表 + 灌种子）+ `uv run python scripts/kb_reseed.py`（知识库 6 篇）。
 > **`app.seed` 不是重置脚本**，残留单据/库存它修不掉（见 AGENTS §5 #13 / `plan-changes.md` D-015）。
@@ -432,13 +450,13 @@ api 内存 79.85 MiB。细节与证据见 `docs/phases/phase4-1.md` 的「上线
 | 演示账号 | `admin` / `buyer01` / `sales01` / `wh01`，口令 `testtest`（2026-12-17 起；手机号 / 邮箱见 `docs/phases/phase6.md`） |
 | 种子数据 | 4 部门 / 4 角色 / 4 账号 / 3 供应商 / 8 物料（2 低库存）/ 2 历史单 / 5 流水 / 2 应付（1 逾期）/ **4 客户（2 私海 2 公海）** / **1 张已确认销售单** / **1 张待完工工单** / **sales01 合伙人配置 + 2 条分利规则** / **2 个智能体任务** |
 | Python | uv 托管 3.12.13（PATH 上的 `python` 是 3.13.9，**别用它**） |
-| 测试 | `uv run pytest`（**363 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
+| 测试 | `uv run pytest`（**365 条**）；`uv run pytest -m "not db"` 不连库、秒级；**用例不读开发者 `.env`**（conftest 里压回默认值） |
 | 重灌脚本 | `backend/scripts/reset_demo.py`（清 38 张表 + 5 序列 + 种子）、`backend/scripts/kb_reseed.py`（知识库，要后端在跑）；探针在 `backend/scripts/probe_kb_*.py`，临时脚本在 `backend/.scratch/`（**不进 Git**） |
 | 提交 | `main` 与 origin（GitHub）+ gitee（镜像）三方同步；tag `phase2` / `phase3` / `phase4` / `phase4-1` 四期都打了 |
 | 本机端口 | 后端 8000、**前端 3730**（2026-12-02 重启后 Windows 把 4000 划进了 Hyper-V 保留段，见 `AGENTS.md` §5 #27；根治用管理员 `net stop/start winnat` 后可回 4000） |
-| 本机服务 | 后端 = 后台 job `pwsh-b05a32f72ed0425b`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-59e739bebdd540d3`（3730）。重启电脑后两个都要重开 |
+| 本机服务 | 后端 = 后台 job `pwsh-a6352e093dd84134`（`uvicorn --port 8000`，**没开 `--reload`**）；前端 Vite = job `pwsh-59e739bebdd540d3`（3730）。重启电脑后两个都要重开 |
 | `.env` 现状 | `backend/.env` 与 `repo/deploy/.env` 都填了 DeepSeek + 百炼两串 key（用户提供，**不进 Git**）；两份都设成 `remote` 档 + 本地/云端模型名分开；服务器 `~/eaw/deploy/.env` 同样已配好（key 也填了） |
-| 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；`2026-12-17` 重灌过（`reset_demo --yes` + `kb_reseed`）。**期六**：账号带上了手机号 / 邮箱，口令 `testtest`，头像是纯黑 `avatar-solid.png` |
-| 已知小问题 | 见 `docs/phases/phase6.md` 的「还没改」与 `candidates.md` 新增 5 条：个人中心保存 / 改密仍占位、头像上传未做、`sales01` 合伙人页 403、`wh01` 收货页 403 且列表不通、锁屏写死「Archer」 |
+| 数据现状 | dev：4 账号 / 6 篇文档 / 42 块，**全部 `remote:qwen3.7-text-embedding-flash` 已向量化**；`2026-12-17` 晚验收后已重灌，另留 **1 张已批准未收货的 `PR-20261217-0003`**（buyer01 提的 SUP-001 / IT-001 × 3，给 wh01 点收货），其余为种子。**期六**：账号带手机号 / 邮箱，口令 `testtest`，头像为纯黑 `avatar-solid.png` |
+| 已知小问题 | 见 `docs/phases/phase6.md` 的「还没改」与 `candidates.md`：个人中心保存 / 改密仍占位、头像上传未做、锁屏写死「Archer」；`sales01` 合伙人页 403 与 `wh01` 收货页 403 / 空白**已修** |
 | 已知坑 | `AGENTS.md` §5（环境 **29** 条）+ **§6（我自己反复犯的 11 条）**，都踩过 |
-| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 共三次重建镜像**，最近一次 20:1x 把 **D-039** 也带上去了（api / web 都换、`0013` 在跑、三容器 healthy、`/healthz` 200）；向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组。镜像实测 **api 457 MB / web 78 MB**，稳态内存 **≈150 MiB**（api 102 + db 45 + web 4）。⚠️ 期六的演示数据 / 口令 / 头像改动**还没上线**，线上仍是旧资料、旧口令（`Eaw@2026demo`） |
+| 部署 | <http://120.24.67.82:8080>（三容器，`ssh aliyun` 可直连，仓库在 `~/eaw`）；`bash deploy/smoke.sh` 自检。**2026-12-02 共三次重建镜像**，最近一次 20:1x 把 **D-039** 也带上去了（api / web 都换、`0013` 在跑、三容器 healthy、`/healthz` 200）；向量档 `remote`（百炼 `qwen3.7-text-embedding-flash`）、6 篇文档已向量化、精排 key 由向量那串继承、组织管理已在顶级分组。镜像实测 **api 457 MB / web 78 MB**，稳态内存 **≈150 MiB**（api 102 + db 45 + web 4）。⚠️ 期六（含 D-041 / D-042）**还没上线**，线上仍是旧资料、旧口令（`Eaw@2026demo`）、旧权限口径 |

@@ -60,8 +60,7 @@
 | **依赖扫描接 CI**（4D 之后） | 现在 `pip-audit` / `pnpm audit` 手动跑、结果写 README。接 CI 会因为上游新 CVE 随机变红，与"这个提交有没有问题"无关；真要做就做"只报告不失败"，需要另加一个 workflow |
 | **个人中心「保存基本信息」/「修改密码」仍是占位**（2026-12-16 试用发现 → 期六只修回显） | `EditInfo.vue` / `EditPassword.vue` 校验完只弹「修改成功」，**不调任何接口**；后端 `POST /auth/change-password` 已有，前端 `changePasswordApi` 也导出过没接。要真做：加一个只改自己 `real_name / phone / email` 的接口 + 改密接线（改完要重新登录）。期六把回显接真了（D-040） |
 | **头像上传没做**（2026-12-16 试用发现） | `sys_user` 没有头像字段，也没有上传接口，`saveAvatar` 只 `console.log(base64)` + 弹成功。期六先统一换成纯黑静态图 `avatar-solid.png`，弹窗保存改成如实提示。真做：加字段 + 存储（可缩 200×200 存 data URL）或预置头像选择 |
-| **合伙人页：销售没有 `system:user` 却无条件拉员工列表**（2026-12-16 试用发现） | `Partner/Index.vue` 的 `onMounted` → `loadUsers()` → `GET /org/users` → 403「缺少功能权限：system:user」，axios 拦截器全局弹 toast。页面功能还在（`canPickUser=false`，登记业绩只能选自己）。改法：`hasMenu('system:user')` 才请求；或后端给一个只回 id + 姓名的候选人接口 |
-| **仓管「收货」页缺权限且加载中断**（2026-12-16 试用发现） | `Receipts.vue` 的 `loadLookups()` 调 `/md/suppliers` 要 `md:supplier`（仓管没有）→ 403 还打断了 `load()`，后面「待收货 / 收货单」不请求、页面是空的；「待收货」还要 `purchase:request`，且数据范围=本部门（仓储部）看不到采购部 / 总经办的申请。后端收货接口只要 `inv:stock`（他有）。改法见 `phase6.md`：前端守卫 + 接口带 `supplier_name` + 单独的待收货入口（要改权限口径，需确认） |
+| **合伙人候选人接口（非必要）**（2026-12-17 定） | 用户选只做前端守卫，**此条不做**。以后若要让有 `partner:performance` 的人给别的合伙人登记业绩，再加一个只回 `id + 姓名` 的接口（如 `GET /partner/candidates`），**别复用 `/org/users`**（会连带手机号、邮箱）。 |
 | **锁屏页 / 锁屏弹窗的名字写死「Archer」**（2026-12-16 试用发现） | 模板自带；头像已换成纯黑图，名字还没接当前用户。锁屏密码是锁定弹窗里当场输入的临时口令（存浏览器 localStorage 的 `lock`），与账号口令无关 |
 
 ## 3A-1 知识库：RAG 取舍与口径

@@ -539,3 +539,75 @@ async def test_sales_cannot_receive(
         headers=auth_headers(second_client),
     )
     assert resp.status_code == 403
+
+
+async def test_wh01_pending_receipts_are_company_wide_with_supplier_name(
+    client: AsyncClient, second_client: AsyncClient, seeded_purchase: None
+) -> None:
+    """仓库收货以 inv:stock 为准：看得见外部门已批准的申请、能收也能撤，名字由接口带。
+
+    wh01 没有 purchase:request / md:supplier，数据范围还是本部门；这条链不能退回
+    采购申请列表或供应商主数据接口。`supplier_name` 在所有申请 / 收货返回里都有。
+    """
+    await login(client, "buyer01")
+    request = await _approved_request(client, items=[{"item_id": 1, "qty": "3"}])
+    assert request["supplier_name"] == "宁波恒达五金有限公司"
+
+    listed = await client.get("/api/v1/purchase/requests")
+    assert listed.status_code == 200
+    assert listed.json()["data"]["items"][0]["supplier_name"] == "宁波恒达五金有限公司"
+    detail = await client.get(f"/api/v1/purchase/requests/{request['id']}")
+    assert detail.json()["data"]["supplier_name"] == "宁波恒达五金有限公司"
+
+    await login(second_client, "wh01")
+    # 原采购申请接口仍然对它关着；待收货走单独的 inv:stock 入口
+    assert (await second_client.get("/api/v1/purchase/requests")).status_code == 403
+    pending = await second_client.get(
+        "/api/v1/purchase/receipts/pending", params={"page_size": 100}
+    )
+    assert pending.status_code == 200, pending.text
+    page = pending.json()["data"]
+    assert page["total"] == 1
+    assert page["items"][0]["id"] == request["id"]
+    assert page["items"][0]["supplier_name"] == "宁波恒达五金有限公司"
+    assert [line["item_id"] for line in page["items"][0]["items"]] == [1]
+
+    before = await _stock_of(1)
+    received = await second_client.post(
+        f"/api/v1/purchase/requests/{request['id']}/receive",
+        headers=auth_headers(second_client),
+    )
+    assert received.status_code == 200, received.text
+    receipt = received.json()["data"]
+    assert receipt["supplier_name"] == "宁波恒达五金有限公司"
+    assert await _stock_of(1) == before + Decimal("3")
+
+    receipts = await second_client.get("/api/v1/purchase/receipts", params={"page_size": 100})
+    assert receipts.status_code == 200
+    assert receipts.json()["data"]["items"][0]["supplier_name"] == "宁波恒达五金有限公司"
+    receipt_detail = await second_client.get(f"/api/v1/purchase/receipts/{receipt['id']}")
+    assert receipt_detail.json()["data"]["supplier_name"] == "宁波恒达五金有限公司"
+    after_receive = await second_client.get(
+        "/api/v1/purchase/receipts/pending", params={"page_size": 100}
+    )
+    assert after_receive.json()["data"]["total"] == 0
+
+    reversed_receipt = await second_client.post(
+        f"/api/v1/purchase/receipts/{receipt['id']}/reverse",
+        headers=auth_headers(second_client),
+    )
+    assert reversed_receipt.status_code == 200, reversed_receipt.text
+    assert reversed_receipt.json()["data"]["supplier_name"] == "宁波恒达五金有限公司"
+    assert await _stock_of(1) == before
+    after_reverse = await second_client.get(
+        "/api/v1/purchase/receipts/pending", params={"page_size": 100}
+    )
+    assert after_reverse.json()["data"]["total"] == 1
+
+
+async def test_pending_receipts_requires_stock_menu(
+    client: AsyncClient, seeded_purchase: None
+) -> None:
+    await login(client, "sales01")
+    resp = await client.get("/api/v1/purchase/receipts/pending")
+    assert resp.status_code == 403

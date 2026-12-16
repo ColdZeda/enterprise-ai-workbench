@@ -74,7 +74,9 @@ async def _effective_payment_count(session: AsyncSession, payable_id: int) -> in
 
 
 async def post_receipt(session: AsyncSession, principal: Principal, request_id: int) -> Receipt:
-    request = await get_request(session, principal, request_id, for_update=True)
+    # 收货是仓库动作：路由已要求 inv:stock；仓管跨部门收货，不能被申请所属部门的数据范围挡住。
+    # 这是 D-042 明确确认的口径，与销售出库 ship_order(check_scope=False) 对齐。
+    request = await get_request(session, principal, request_id, for_update=True, check_scope=False)
     if request.approval_status != APPROVAL_APPROVED:
         raise ConflictError("只有审批通过的申请可以收货")
     if request.receipt_status == RECEIPT_STATUS_FULL:
@@ -173,9 +175,11 @@ async def reverse_receipt(session: AsyncSession, principal: Principal, receipt_i
     if receipt.status != RECEIPT_POSTED:
         raise ConflictError("该收货单已撤销")
 
-    # 数据范围按**来源申请所属部门**判定：收货单自己没有部门字段，
-    # 权限不可能挂在它身上。get_request 内部做 ensure_visible，越权一律 404。
-    request = await get_request(session, principal, receipt.request_id, for_update=True)
+    # 收货单自己没有部门字段，数据范围只能落在来源申请上。撤销和收货同属 inv:stock 的
+    # 仓库动作：有收货权限的仓管要能撤销自己刚收的跨部门单（否则列表看得到却撤不了）。
+    request = await get_request(
+        session, principal, receipt.request_id, for_update=True, check_scope=False
+    )
 
     payable = (
         await session.execute(

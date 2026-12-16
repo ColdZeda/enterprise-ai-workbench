@@ -54,8 +54,13 @@ function money(value: number | string | null | undefined) {
   return Number(value).toFixed(2)
 }
 
-/** /org/users 要 system:user；合伙人本人没有这个码，退化成"只能给自己登记" */
+/** /org/users 要 system:user；没有这个码就不发请求，退化成"只能给自己登记" */
 async function loadUsers() {
+  if (!userStore.hasMenu('system:user')) {
+    users.value = []
+    canPickUser.value = false
+    return
+  }
   try {
     // 后端 page_size 上限是 100（`Query(le=100)`），传 200 会 422
     const res = await listOrgUsersApi({ page: 1, page_size: 100 })

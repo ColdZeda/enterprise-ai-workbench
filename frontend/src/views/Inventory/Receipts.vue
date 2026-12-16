@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import {
   ElButton,
   ElEmpty,
@@ -12,15 +12,17 @@ import {
 } from 'element-plus'
 import dayjs from 'dayjs'
 import {
-  getRequestApi,
+  listPendingReceiptsApi,
   listReceiptsApi,
-  listRequestsApi,
   receiveRequestApi,
   reverseReceiptApi,
   type PurchaseRequest,
   type Receipt
 } from '@/api/purchase'
 import { listItemsApi, listSuppliersApi, type ItemInfo, type SupplierInfo } from '@/api/masterdata'
+import { useUserStore } from '@/store/modules/user'
+
+const userStore = useUserStore()
 
 const tab = ref<'pending' | 'receipts'>('pending')
 
@@ -30,6 +32,7 @@ const receipts = ref<Receipt[]>([])
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+const pendingTotal = ref(0)
 
 const itemMap = ref<Record<number, ItemInfo>>({})
 const supplierMap = ref<Record<number, SupplierInfo>>({})
@@ -46,26 +49,36 @@ const RECEIPT_STATUS_LABEL: Record<string, string> = {
 }
 
 const loadLookups = async () => {
-  if (Object.keys(itemMap.value).length === 0) {
-    const res = await listItemsApi({ page: 1, page_size: 100 })
-    const map: Record<number, ItemInfo> = {}
-    for (const item of res.data?.items ?? []) map[item.id] = item
-    itemMap.value = map
+  const jobs: Promise<void>[] = []
+  if (userStore.hasMenu('md:item') && Object.keys(itemMap.value).length === 0) {
+    jobs.push(
+      listItemsApi({ page: 1, page_size: 100 }).then((res) => {
+        const map: Record<number, ItemInfo> = {}
+        for (const item of res.data?.items ?? []) map[item.id] = item
+        itemMap.value = map
+      })
+    )
   }
-  if (Object.keys(supplierMap.value).length === 0) {
-    const res = await listSuppliersApi({ page: 1, page_size: 100 })
-    const map: Record<number, SupplierInfo> = {}
-    for (const supplier of res.data?.items ?? []) map[supplier.id] = supplier
-    supplierMap.value = map
+  if (userStore.hasMenu('md:supplier') && Object.keys(supplierMap.value).length === 0) {
+    jobs.push(
+      listSuppliersApi({ page: 1, page_size: 100 }).then((res) => {
+        const map: Record<number, SupplierInfo> = {}
+        for (const supplier of res.data?.items ?? []) map[supplier.id] = supplier
+        supplierMap.value = map
+      })
+    )
   }
+  // 下拉只是辅助：任何一条 lookup 失败都不能把待收货 / 收货单主列表拖成空白
+  await Promise.allSettled(jobs)
 }
 
-/** 待收货 = 审批已通过且还没整单收完。接口只支持按审批状态筛，收货状态在客户端过滤 */
+/** 待收货走 inv:stock 的仓库入口：全企业已通过且未收满，行里带 supplier_name 与 items */
 const loadPending = async () => {
   loading.value = true
   try {
-    const res = await listRequestsApi({ approval_status: 'approved', page: 1, page_size: 100 })
-    pending.value = (res.data?.items ?? []).filter((row) => row.receipt_status !== 'full')
+    const res = await listPendingReceiptsApi({ page: 1, page_size: 100 })
+    pending.value = res.data?.items ?? []
+    pendingTotal.value = res.data?.total ?? 0
   } finally {
     loading.value = false
   }
@@ -83,9 +96,8 @@ const loadReceipts = async () => {
 }
 
 const load = async () => {
-  await loadLookups()
-  if (tab.value === 'pending') await loadPending()
-  else await loadReceipts()
+  const main = tab.value === 'pending' ? loadPending() : loadReceipts()
+  await Promise.allSettled([loadLookups(), main])
 }
 
 onMounted(load)
@@ -96,7 +108,8 @@ const switchTab = async (name: 'pending' | 'receipts') => {
   await load()
 }
 
-const supplierName = (id: number) => supplierMap.value[id]?.name ?? `#${id}`
+const supplierName = (row: PurchaseRequest) =>
+  row.supplier_name || supplierMap.value[row.supplier_id]?.name || `#${row.supplier_id}`
 const money = (value: unknown) => Number(value ?? 0).toFixed(2)
 const itemLabel = (itemId: number) => {
   const item = itemMap.value[itemId]
@@ -104,14 +117,14 @@ const itemLabel = (itemId: number) => {
 }
 
 const doReceive = async (row: PurchaseRequest) => {
-  const detail = await getRequestApi(row.id).then((res) => res.data)
-  const html = (detail.items ?? [])
+  // 待收货入口已经把明细带在行里：仓管没有 purchase:request，不能再借申请详情接口
+  const html = (row.items ?? [])
     .map((line) => `${itemLabel(line.item_id)} × ${Number(line.qty).toFixed(3)}`)
     .join('<br/>')
 
   const ok = await ElMessageBox.confirm(
     `<div style="line-height:1.8">整单收货会一次性把全部明细入库，并生成应付。<br/>${html}</div>`,
-    `确认收货 ${detail.no}？`,
+    `确认收货 ${row.no}？`,
     {
       dangerouslyUseHTMLString: true,
       type: 'warning',
@@ -151,8 +164,6 @@ const doReverse = async (row: Receipt) => {
     await load()
   }
 }
-
-const pendingTotal = computed(() => pending.value.length)
 </script>
 
 <template>
@@ -186,7 +197,7 @@ const pendingTotal = computed(() => pending.value.length)
         >
       </ElTableColumn>
       <ElTableColumn label="供应商" min-width="160">
-        <template #default="{ row }">{{ supplierName(row.supplier_id) }}</template>
+        <template #default="{ row }">{{ supplierName(row) }}</template>
       </ElTableColumn>
       <ElTableColumn label="金额" width="120" align="right">
         <template #default="{ row }">{{ money(row.total_amount) }}</template>
@@ -230,6 +241,9 @@ const pendingTotal = computed(() => pending.value.length)
         </ElTableColumn>
         <ElTableColumn label="来源申请" width="110">
           <template #default="{ row }">#{{ row.request_id }}</template>
+        </ElTableColumn>
+        <ElTableColumn label="供应商" min-width="160">
+          <template #default="{ row }">{{ row.supplier_name || '—' }}</template>
         </ElTableColumn>
         <ElTableColumn label="状态" width="100">
           <template #default="{ row }">

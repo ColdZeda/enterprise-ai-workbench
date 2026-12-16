@@ -658,8 +658,8 @@ async def _seed_agent_tasks(session: AsyncSession) -> None:
 def _system_principal(user_id: int) -> Principal:
     """种子数据里的"操作人"。
 
-    收货走的是 `post_receipt`，它会校验操作人对该申请的数据可见性；
-    演示数据里统一用超管身份入账，免得为了造数据再造跨部门的假账号。
+    历史单据也走真实的审批 / 收货服务；用带全部菜单码的超管身份，
+    与正常演示里仓库的跨部门收货口径保持同一条代码路径。
     """
     return Principal(
         user_id=user_id,
