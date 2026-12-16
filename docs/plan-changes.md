@@ -1925,6 +1925,26 @@ D-040.5 里只分析未改的两条，用户 2026-12-17 给出了处置。
 
 已实施（本地 dev）。验证与截图见 `docs/phases/phase6.md`；未 commit / push / 跑 CI。
 
+### D-042.4 收尾：提交、CI 与上线（2026-12-17）
+
+- 用户 01:12 验收本地 demo，同意 commit / push / CI / 上线；README 明确不用改。
+- 提交 `45092a3`（`fix: 期六续——合伙人页与仓管收货链的 403 修复`）已推 `origin` + `gitee`。
+- CI [run 49856574401](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/49856574401) 双 job 绿：
+  frontend 01:14:57→01:16:00（63 秒）；backend 01:14:58→01:20:44（5 分 46 秒）。
+- 上线：本地 `docker compose build api web`（api 457 MB / web 77.9 MB）→ `docker save` → gzip（128 MB）→ scp →
+  服务器 `docker load`；服务器 `~/eaw` 用 `45092a3` 的 `git archive` 替换（`deploy/.env` 保留），
+  `docker compose up -d --remove-orphans --force-recreate api web`。三容器 healthy；`alembic current = 0013`
+  （本轮无新迁移）；部署前 `pg_dump` 备份 `/root/eaw-before-phase6.sql`（747K）。
+- **服务器演示数据向 D-040 对齐**：部署前 `sys_user.phone/email` 全是 NULL、口令还是旧的；上线后在 api 容器跑
+  `python scripts/reset_demo.py --yes --force`（清 38 张表 / 5 序列，保留 1 条 `is_secret` 配置）+
+  `python scripts/kb_reseed.py`（6 篇 / 42 块 / `vector_status=1`）。`deploy/smoke.sh` 五项全过。
+- 线上验证：旧口令 401，`testtest` 登录 200 且 `/auth/me` 有手机 / 邮箱 / `role_names`；buyer01 建并审批
+  `PR-20261217-0003`，wh01（`inv:stock`、仓储部）待收货可见（带 `supplier_name` / `items`）→ 收货
+  `RC-20261217-0003` → 撤销成功 → 待收货回 1；公网 Playwright：`sales01` 合伙人页只调
+  `/partner/performances`、无 `/org/users` / 403；`wh01` 收货页只调 pending + `md/items`、无 `/md/suppliers` /
+  `/purchase/requests` / 403。服务器同样留一张已批准未收货的 `PR-20261217-0003` 给 wh01 演示。
+- 2026-12-17 期六封口；README 未改。
+
 
 
 
@@ -1932,5 +1952,4 @@ D-040.5 里只分析未改的两条，用户 2026-12-17 给出了处置。
 
 
 ---
-
 

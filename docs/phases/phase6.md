@@ -3,8 +3,9 @@
 > 前四期与期四补丁都已封口；期五（展示包）由用户自己做，不在本仓库范围。
 > 2026-12-16 晚用户在已部署的演示站上试用，发来截图提了一批问题，这是在那之后新开的一期（编号接着叫期六）。
 > 先做「演示数据与个人中心回显」（D-040，提交 `70c03d2`）；2026-12-17 用户确认后，续做两条权限 403
-> （D-041 / D-042）。**用户已验收本地 demo（2026-12-17 01:12）**，本轮进入提交 / CI / 上线收尾；
-> 具体提交号、CI 与上线结果以 `STATUS.md` 为准。
+> （D-041 / D-042）。**用户已验收本地 demo（2026-12-17 01:12）**。
+> **收尾结果：提交 `45092a3` → CI [run 49856574401](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/49856574401)
+> 双绿 → 已上线服务器。期六封口。**
 
 ## 触发：用户发现的 7 个问题
 
@@ -114,3 +115,27 @@
 | `wh01-receipts-reversed.png` | 撤销后：该单状态「已撤销」、toast「已撤销」；随后切回待收货为（1） |
 
 > 截图是本地 Playwright（Chromium，1440×900）逐账号登录后截的，`localhost:3730`，不是服务器上的画面。
+
+## 上线（2026-12-17）
+
+- **提交**：`45092a3`（`fix: 期六续——合伙人页与仓管收货链的 403 修复`）已推 `origin` + `gitee`；
+  CI [run 49856574401](https://github.com/ColdZeda/enterprise-ai-workbench/actions/runs/49856574401) 双 job 成功：
+  frontend 01:14:57→01:16:00（63 秒）、backend 01:14:58→01:20:44（5 分 46 秒）。
+- **服务器同步**：本地 `docker compose build api web`（api 457 MB / web 77.9 MB）→ `docker save` → gzip（128 MB）→ scp →
+  服务器 `docker load`；`~/eaw` 换成 `45092a3` 的 `git archive`（`deploy/.env` 保留），
+  `docker compose up -d --remove-orphans --force-recreate api web`。三容器 healthy；`alembic current = 0013`
+  （本轮没有迁移）；部署前 `pg_dump` 备份 `/root/eaw-before-phase6.sql`（747K）。
+- **服务器演示数据对齐 D-040**：部署前 4 个账号的 phone / email 还是 NULL、口令还是旧的。部署后在 api 容器里
+  `python scripts/reset_demo.py --yes --force`（清 38 张表 / 5 序列，保留 1 条 `is_secret` 配置）+
+  `python scripts/kb_reseed.py`（6 篇 / 42 块，`vector_status=1`）；`bash deploy/smoke.sh` 五项全过
+  （首页 200 / nginx healthz 200 / api healthz 200 / `testtest` 登录 200 / 未登录 401）。
+- **公网验证**（`http://120.24.67.82:8080`）：
+  - 旧口令 401；admin / `testtest` 登录 200，`/auth/me` 手机号 `13800000001`、邮箱 `admin@example.com`、
+    `role_names` 为 `['管理员']`；`sales01` 调 `/purchase/receipts/pending` 仍 403。
+  - buyer01 建并审批 `PR-20261217-0003`（SUP-001 / IT-001 × 3）；wh01（`inv:stock`、仓储部）待收货（1）看得到它，
+    带 `supplier_name` 与 `items`；收货生成 `RC-20261217-0003`，撤销成功，待收货恢复（1）。
+  - 公网 Playwright：`sales01` 合伙人页只发 `/partner/performances` 200，**无 `/org/users`、无 403**；
+    `wh01` 收货页只发 `/purchase/receipts/pending` + `/md/items` 200，**无 `/md/suppliers`、无 `/purchase/requests`、无 403**。
+  - 服务器也留了 1 张已批准未收货的 `PR-20261217-0003` 给 wh01 演示；README 未改（用户明确不用）。
+
+**期六到此封口。**
