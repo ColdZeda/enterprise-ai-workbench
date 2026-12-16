@@ -7,6 +7,10 @@ export interface UserProfile {
   real_name: string
   dept_id: number | null
   is_super: boolean
+  phone: string | null
+  email: string | null
+  /** 角色中文名（个人中心「所属角色」显示用） */
+  role_names: string[]
 }
 
 export interface LoginResult {

@@ -61,7 +61,7 @@ from app.services.numbering import business_date
 
 logger = get_logger(__name__)
 
-DEMO_PASSWORD = "Eaw@2026demo"
+DEMO_PASSWORD = "testtest"
 
 ENTERPRISE_NAME = "演示制造有限公司"
 
@@ -126,6 +126,8 @@ async def _ensure_user(
     dept_id: int | None,
     role_ids: list[int],
     is_super: bool = False,
+    phone: str | None = None,
+    email: str | None = None,
 ) -> User:
     result = await session.execute(select(User).where(User.username == username))
     user = result.scalar_one_or_none()
@@ -137,6 +139,8 @@ async def _ensure_user(
             dept_id=dept_id,
             role_ids=join_list(role_ids),
             is_super=is_super,
+            phone=phone,
+            email=email,
         )
         session.add(user)
         await session.flush()
@@ -220,6 +224,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         dept_id=dept_gm.id,
         role_ids=[role_admin.id],
         is_super=True,
+        phone="13800000001",
+        email="admin@example.com",
     )
     await _ensure_user(
         session,
@@ -227,6 +233,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         real_name="李采购",
         dept_id=dept_buy.id,
         role_ids=[role_buyer.id],
+        phone="13800000002",
+        email="buyer01@example.com",
     )
     await _ensure_user(
         session,
@@ -234,6 +242,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         real_name="王销售",
         dept_id=dept_sale.id,
         role_ids=[role_sales.id],
+        phone="13800000003",
+        email="sales01@example.com",
     )
     await _ensure_user(
         session,
@@ -241,6 +251,8 @@ async def seed_demo_data(session: AsyncSession, *, with_history: bool = True) ->
         real_name="赵仓管",
         dept_id=dept_wh.id,
         role_ids=[role_wh.id],
+        phone="13800000004",
+        email="wh01@example.com",
     )
 
     await session.commit()

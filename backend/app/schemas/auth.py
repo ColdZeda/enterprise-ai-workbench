@@ -27,6 +27,11 @@ class UserProfile(BaseModel):
     real_name: str
     dept_id: int | None
     is_super: bool
+    # 个人中心要显示的联系方式（sys_user 里本来就有这两列）
+    phone: str | None = None
+    email: str | None = None
+    # 角色名（登录 / /auth/me 时现查，给个人中心的「所属角色」用）
+    role_names: list[str] = Field(default_factory=list)
 
 
 class LoginOut(BaseModel):

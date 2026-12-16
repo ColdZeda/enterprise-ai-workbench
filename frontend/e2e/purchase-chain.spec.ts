@@ -11,7 +11,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
  * 提交/审批之后它不会自己刷新，容易把"操作成功但界面没刷"误判成失败。
  */
 
-const PASSWORD = 'Eaw@2026demo'
+const PASSWORD = 'testtest'
 const MARK = `E2E-${Date.now().toString().slice(-6)}`
 
 /**

@@ -3,7 +3,7 @@
 采购申请 → 审批 → 收货 → 库存 → 应付 → 付款，一套能真跑起来的 ERP 演示系统，
 上面盖一层受约束的 AI 助手：**AI 只出草稿，落库、审批、收货、付款都由人点。**
 
-在线演示 <http://120.24.67.82:8080>　账号 `admin` / `Eaw@2026demo`
+在线演示 <http://120.24.67.82:8080>　账号 `admin` / `testtest`
 （另有 `buyer01` 采购、`sales01` 销售、`wh01` 仓管，用来看同一份数据在不同权限下的样子）
 
 ![工作台](docs/evidence/readme/workbench.png)
@@ -88,7 +88,7 @@ docker compose -f deploy/docker-compose.yml exec api python scripts/reset_demo.p
 docker compose -f deploy/docker-compose.yml exec api python scripts/kb_reseed.py
 ```
 
-打开 `http://<IP>:8080`，用 `admin` / `Eaw@2026demo` 登录；`bash deploy/smoke.sh` 自检容器、静态页、API、登录与内存。
+打开 `http://<IP>:8080`，用 `admin` / `testtest` 登录；`bash deploy/smoke.sh` 自检容器、静态页、API、登录与内存。
 
 **只开发（两个进程）**
 

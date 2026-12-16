@@ -58,6 +58,9 @@ async def test_me_after_login(client: AsyncClient, seeded: None) -> None:
     assert resp.status_code == 200
     data = resp.json()["data"]
     assert data["user"]["username"] == "buyer01"
+    assert data["user"]["phone"] == "13800000002"
+    assert data["user"]["email"] == "buyer01@example.com"
+    assert data["user"]["role_names"] == ["采购"]
     assert data["data_scope"] == 2  # 采购角色 = 本部门
     assert "purchase:request" in data["menu_codes"]
 

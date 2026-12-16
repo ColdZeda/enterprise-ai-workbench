@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -20,11 +21,12 @@ from app.core.cookies import (
 from app.core.db import get_session
 from app.core.deps import PrincipalDep, compute_principal
 from app.core.errors import UnauthorizedError
+from app.core.ids import parse_id_list
 from app.core.principal import Principal
 from app.core.responses import ApiEnvelope, ok
 from app.core.security import TokenError, create_token, decode_token, new_csrf_token
 from app.models.base import STATUS_ENABLED
-from app.models.org import User
+from app.models.org import Role, User
 from app.schemas.auth import ChangePasswordIn, LoginIn, LoginOut, MeOut, UserProfile
 from app.schemas.common import OkResult
 from app.services import auth as auth_service
@@ -37,6 +39,16 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def _client_ip(request: Request) -> str:
     # 没上反向代理时不信任 X-Forwarded-For（可伪造），直接用对端地址
     return request.client.host if request.client else "unknown"
+
+
+async def _user_profile(session: AsyncSession, user: User) -> UserProfile:
+    """User + 角色名。个人中心的「所属角色」要显示中文名，不是 role_ids。"""
+    profile = UserProfile.model_validate(user)
+    role_ids = parse_id_list(user.role_ids)
+    if not role_ids:
+        return profile
+    result = await session.execute(select(Role.name).where(Role.id.in_(role_ids)))
+    return profile.model_copy(update={"role_names": list(result.scalars().all())})
 
 
 @router.post("/login", response_model=ApiEnvelope, summary="登录")
@@ -61,7 +73,7 @@ async def login(
 
     return ok(
         LoginOut(
-            user=UserProfile.model_validate(user),
+            user=await _user_profile(session, user),
             menu_codes=sorted(principal.menu_codes),
             data_scope=principal.data_scope,
             csrf_token=csrf,
@@ -90,7 +102,7 @@ async def me(principal: PrincipalDep, session: SessionDep) -> ApiEnvelope:
         raise UnauthorizedError("账号不存在")
     return ok(
         MeOut(
-            user=UserProfile.model_validate(user),
+            user=await _user_profile(session, user),
             menu_codes=sorted(principal.menu_codes),
             data_scope=principal.data_scope,
         ).model_dump()

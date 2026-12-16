@@ -9,7 +9,8 @@
 2. `STATUS.md` —— 现在在哪、下一步、卡点
 3. `docs/plan.md` §1（定位与边界）、§12（技术决定记录）
 4. `docs/phases/phaseN.md` —— 当前阶段（**`phase4-1.md` 已封口**：A~E 五块 + 上线 + 门槛全清；
-   `phase4.md` 也封口。**下一步是期五展示包**，文件还没开）；红线之外的内容以 `STATUS.md` 为准
+   `phase4.md` 也封口。**期五展示包由用户自己做**，不在仓库范围；**当前是 `phase6.md`**（2026-12-17
+   试用反馈：演示数据与个人中心，只改了数据 / 回显，权限问题只分析）；红线之外的内容以 `STATUS.md` 为准
 5. 需要查参照项目时读 `..\ref\fyqy-ai-agent\`，**不要凭记忆推断它有什么**
 
 ## §1 红线（违反即返工）
@@ -82,7 +83,7 @@
 | 菜单码 | **30 个**（`app/core/menus.py` 的 `ALL_MENU_CODES`）；新增页面必须先加码 |
 | 服务 | **已部署**：阿里云 2 vCPU / **1.575 GiB** / 40 GB，<http://120.24.67.82:8080>（三容器，见 `deploy/`）。`ssh aliyun` 可直连；仓库解压在 `~/eaw`。与 commerce-core 二选一 |
 
-演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `Eaw@2026demo`。
+演示账号：`admin` / `buyer01` / `sales01` / `wh01`，口令 `testtest`（2026-12-17 起；手机号 / 邮箱见 `docs/phases/phase6.md`）。
 
 ## §5 环境陷阱（都踩过，别再踩）
 

@@ -30,7 +30,7 @@ echo "== 知识库问答（关键词兜底）=="
 jar=$(mktemp)
 curl -s -c "$jar" -X POST "$BASE/api/v1/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"Eaw@2026demo"}' >/dev/null
+  -d '{"username":"admin","password":"testtest"}' >/dev/null
 csrf=$(awk '/eaw_csrf/ {print $7}' "$jar" | cut -d= -f2)
 t0=$(date +%s%3N)
 resp=$(curl -s -b "$jar" -X POST "$BASE/api/v1/kb/ask" \

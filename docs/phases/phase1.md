@@ -99,7 +99,7 @@
 | 项 | 命令 / 操作 | 结果 |
 |---|---|---|
 | 迁移 | `uv run alembic upgrade head` | `0002` 建出 `enterprise` / `sys_dept` / `sys_role` / `sys_user` 四张表 |
-| 种子 | `uv run python -m app.seed` | 1 企业 / 4 部门 / 4 角色 / 4 账号（admin、buyer01、sales01、wh01），演示口令 `Eaw@2026demo` |
+| 种子 | `uv run python -m app.seed` | 1 企业 / 4 部门 / 4 角色 / 4 账号（admin、buyer01、sales01、wh01），演示口令 `testtest`（2026-12-17 从 `Eaw@2026demo` 改，见 D-040） |
 | lint / 类型 | `ruff check` · `ruff format --check` · `mypy app` | 全过；mypy 37 files 无 issue |
 | 测试 | `uv run pytest` | **48 passed** |
 | 登录真实链路 | `uvicorn` + 真实 Cookie | `eaw_access`、`eaw_csrf` 两个 cookie；响应体里搜不到 `eyJ` 开头的令牌 |

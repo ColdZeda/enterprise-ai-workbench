@@ -13,7 +13,7 @@ pnpm dev            # http://127.0.0.1:4000 ，/api 代理到 127.0.0.1:8000
 ```
 
 后端要先起（`cd ..\backend; uv run uvicorn app.main:app --port 8000`），
-否则登录页能打开但登录会失败。演示账号口令是 `Eaw@2026demo`。
+否则登录页能打开但登录会失败。演示账号口令是 `testtest`。
 
 ## 提交前必过
 

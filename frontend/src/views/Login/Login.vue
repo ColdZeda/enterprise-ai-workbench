@@ -75,7 +75,7 @@ const signIn = async () => {
 
 const fillDemo = (username: string) => {
   formData.username = username
-  formData.password = 'Eaw@2026demo'
+  formData.password = 'testtest'
 }
 </script>
 
@@ -145,7 +145,7 @@ const fillDemo = (username: string) => {
         </ElForm>
 
         <ElAlert type="info" :closable="false" show-icon>
-          <template #title>演示账号（口令 Eaw@2026demo）</template>
+          <template #title>演示账号（口令 testtest）</template>
           <div class="login-page__demo">
             <ElButton link type="primary" @click="fillDemo('admin')">admin 超管</ElButton>
             <ElButton link type="primary" @click="fillDemo('buyer01')">buyer01 采购</ElButton>

@@ -1,28 +1,25 @@
 <script setup lang="ts">
 import { ContentWrap } from '@/components/ContentWrap'
-import { ref, unref } from 'vue'
+import { computed, ref, unref } from 'vue'
 import { ElDivider, ElImage, ElTag, ElTabPane, ElTabs, ElButton, ElMessage } from 'element-plus'
-import defaultAvatar from '@/assets/imgs/avatar.jpg'
+import defaultAvatar from '@/assets/imgs/avatar-solid.png'
 import UploadAvatar from './components/UploadAvatar.vue'
 import { Dialog } from '@/components/Dialog'
 import EditInfo from './components/EditInfo.vue'
 import EditPassword from './components/EditPassword.vue'
+import { useUserStore } from '@/store/modules/user'
 
-const userInfo = ref()
-const fetchDetailUserApi = async () => {
-  // 这里可以调用接口获取用户信息
-  const data = {
-    id: 1,
-    username: 'admin',
-    realName: 'admin',
-    phoneNumber: '18888888888',
-    email: '502431556@qq.com',
-    avatarUrl: '',
-    roleList: ['超级管理员']
-  }
-  userInfo.value = data
-}
-fetchDetailUserApi()
+const userStore = useUserStore()
+
+/** 读的是登录 / `/auth/me` 下发的真实身份（以前这里硬编码了一份 admin 的假资料） */
+const userInfo = computed(() => userStore.getUserInfo)
+
+/** EditInfo 的字段名是 realName / phoneNumber，和后端 UserProfile 的命名不一样 */
+const editInfo = computed(() => ({
+  realName: userInfo.value?.real_name ?? '',
+  phoneNumber: userInfo.value?.phone ?? '',
+  email: userInfo.value?.email ?? ''
+}))
 
 const activeName = ref('first')
 
@@ -35,9 +32,8 @@ const saveAvatar = async () => {
     avatarLoading.value = true
     const base64 = unref(uploadAvatarRef)?.getBase64()
     console.log(base64)
-    // 这里可以调用修改头像接口
-    fetchDetailUserApi()
-    ElMessage.success('修改成功')
+    // 头像上传还没接：先明说，不再假装"修改成功"
+    ElMessage.info('头像修改还没接入，当前是统一的默认头像')
     dialogVisible.value = false
   } catch (error) {
     console.log(error)
@@ -55,11 +51,7 @@ const saveAvatar = async () => {
           class="avatar w-[150px] h-[150px] relative cursor-pointer"
           @click="dialogVisible = true"
         >
-          <ElImage
-            class="w-[150px] h-[150px] rounded-full"
-            :src="userInfo?.avatarUrl || defaultAvatar"
-            fit="fill"
-          />
+          <ElImage class="w-[150px] h-[150px] rounded-full" :src="defaultAvatar" fit="fill" />
         </div>
       </div>
       <ElDivider />
@@ -70,24 +62,24 @@ const saveAvatar = async () => {
       <ElDivider />
       <div class="flex justify-between items-center">
         <div>昵称：</div>
-        <div>{{ userInfo?.realName }}</div>
+        <div>{{ userInfo?.real_name ?? '-' }}</div>
       </div>
       <ElDivider />
       <div class="flex justify-between items-center">
         <div>手机号码：</div>
-        <div>{{ userInfo?.phoneNumber ?? '-' }}</div>
+        <div>{{ userInfo?.phone || '-' }}</div>
       </div>
       <ElDivider />
       <div class="flex justify-between items-center">
         <div>用户邮箱：</div>
-        <div>{{ userInfo?.email ?? '-' }}</div>
+        <div>{{ userInfo?.email || '-' }}</div>
       </div>
       <ElDivider />
       <div class="flex justify-between items-center">
         <div>所属角色：</div>
         <div>
-          <template v-if="userInfo?.roleList?.length">
-            <ElTag v-for="item in userInfo?.roleList || []" :key="item" class="ml-2 mb-w"
+          <template v-if="userInfo?.role_names?.length">
+            <ElTag v-for="item in userInfo?.role_names || []" :key="item" class="ml-2 mb-w"
               >{{ item }}
             </ElTag>
           </template>
@@ -99,7 +91,7 @@ const saveAvatar = async () => {
     <ContentWrap title="基本资料" class="flex-[3] ml-20px">
       <ElTabs v-model="activeName">
         <ElTabPane label="基本信息" name="first">
-          <EditInfo :user-info="userInfo" />
+          <EditInfo :user-info="editInfo" />
         </ElTabPane>
         <ElTabPane label="修改密码" name="second">
           <EditPassword />
@@ -109,7 +101,7 @@ const saveAvatar = async () => {
   </div>
 
   <Dialog v-model="dialogVisible" title="修改头像" width="800px">
-    <UploadAvatar ref="uploadAvatarRef" :url="userInfo?.avatarUrl || defaultAvatar" />
+    <UploadAvatar ref="uploadAvatarRef" :url="defaultAvatar" />
 
     <template #footer>
       <ElButton type="primary" :loading="avatarLoading" @click="saveAvatar"> 保存 </ElButton>

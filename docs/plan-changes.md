@@ -1814,6 +1814,61 @@ D-029 原本就写的是"迁移 0013 同一条"。这一列 D 才开始用，但
 **一条口径**：`source` 只看**端点与密钥**，不看模型名——`Settings` 里模型名有默认值（`gpt-4o-mini` / `bge-m3`），
 拿它当"`.env` 配过了"会给一行什么都没配的表标上「来源：.env」。
 
+## D-040 · 试用反馈修正：演示账号资料 / 头像 / 口令（2026-12-17）
+
+**触发**：用户在已部署的演示站上试用，发来截图——个人中心四个账号显示的是同一份资料（`admin`、
+`18888888888`、`502431556@qq.com`、「超级管理员」）；点「保存」提示成功但刷新就没了；头像换不了；
+锁屏弹窗里写着「Archer」。同期发现 `sales01` 进「合伙人」、`wh01` 进「库存 → 收货」会弹
+「缺少功能权限：…」。
+
+**范围（用户定）**：这一轮只改**演示数据与个人中心回显**；两处权限 403 和「保存 / 改密 / 头像上传」
+这类还没接的写入口，先只分析、不改，记进 `docs/candidates.md`。新开 `docs/phases/phase6.md` 记录。
+
+### D-040.1 演示口令改为 `testtest`
+
+- `app/seed/__init__.py` 的 `DEMO_PASSWORD` 由 `Eaw@2026demo` 改为 `testtest`；
+- 同步改：登录页的「演示账号（口令 …）」与四个快速填充按钮、`deploy/smoke.sh` / `deploy/bench.sh` 的登录、
+  `frontend/e2e/purchase-chain.spec.ts`、`tests/test_org_scope.py` 与 `tests/test_purchase_chain.py` 里写死的旧口令；
+- **口令规则（回答用户的问题）**：没有复杂度要求——不查大小写、数字、符号、也不查字典。
+  两条硬限制：**至少 8 个字符**、**最多 72 字节**（bcrypt 上限，中文一字 3 字节）；自己改密时新旧口令不能相同。
+  `testtest` 正好 8 个字符，合法。实现见 `app/core/security.py`（`MIN_PASSWORD_LEN` / `MAX_PASSWORD_BYTES`）
+  与 `app/schemas/auth.py`（`min_length=8, max_length=72`）。
+
+### D-040.2 四个账号的手机号 / 邮箱
+
+种子的 `_ensure_user()` 增加 `phone` / `email` 两个入参（原来没传，库里四个账号都是 NULL），各给一份测试数据：
+
+| 账号 | 手机号 | 邮箱 |
+|---|---|---|
+| admin | 13800000001 | admin@example.com |
+| buyer01 | 13800000002 | buyer01@example.com |
+| sales01 | 13800000003 | sales01@example.com |
+| wh01 | 13800000004 | wh01@example.com |
+
+### D-040.3 头像：一张纯黑 PNG
+
+- 新建 `frontend/src/assets/imgs/avatar-solid.png`（256×256，纯黑），顶栏 / 个人中心 / 锁屏页 / 锁屏弹窗
+  四处从 `avatar.jpg` 换成它，旧文件删除。四个账号统一这一张。
+- **没有**做"按用户存头像"：`sys_user` 没有头像字段，也没有上传接口（`saveAvatar` 原来只 `console.log(base64)`）。
+  头像弹窗里的「保存」改成如实提示「头像修改还没接入」，不再假装成功。
+
+### D-040.4 个人中心回显改成真数据（只读）
+
+- `/auth/login` 与 `/auth/me` 的 `UserProfile` 增加 `phone`、`email`、`role_names`；
+  `api/v1/auth.py` 加 `_user_profile()`，按 `role_ids` 现查角色名；
+- `PersonalCenter.vue` 原来 `fetchDetailUserApi` 里写死了一份 admin 资料（id=1、18888888888、
+  502431556@qq.com、超级管理员）→ 改成读 `userStore.getUserInfo`（登录与 `/auth/me` 下发的那份）；
+- 右栏「基本信息」表单的初值也映射成真实值（`real_name` / `phone` / `email`）；
+- **没改**：`EditInfo.vue` / `EditPassword.vue` 的「保存」仍是占位（只弹成功、不调接口）。
+  后端其实早有 `POST /auth/change-password`，前端也导出过 `changePasswordApi` 没接；
+- 测试：`test_me_after_login` 补 `phone / email / role_names` 三条断言（条数不变，仍 363）。
+
+### D-040.5 两条权限 403：只分析，未改
+
+`wh01` 收货页与 `sales01` 合伙人页两处是既有缺陷，分析写进 `phase6.md` 与 `candidates.md`，本轮不动代码。
+服务器也没重上：线上仍是旧资料、旧口令、旧头像。
+
+
 
 
 

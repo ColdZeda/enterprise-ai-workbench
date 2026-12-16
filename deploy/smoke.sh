@@ -35,7 +35,7 @@ check "GET /healthz(api)" 200 "$(code http://127.0.0.1:8000/healthz)"
 echo "== 经 nginx 的 API =="
 check "POST /api/v1/auth/login" 200 "$(code -X POST "$BASE/api/v1/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"Eaw@2026demo"}')"
+  -d '{"username":"admin","password":"testtest"}')"
 check "GET /api/v1/notice/unread-count(未登录)" 401 "$(code "$BASE/api/v1/notice/unread-count")"
 
 echo "== 内存 =="

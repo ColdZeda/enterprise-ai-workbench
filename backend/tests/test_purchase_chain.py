@@ -22,7 +22,7 @@ from tests.conftest import auth_headers, login
 
 pytestmark = pytest.mark.db
 
-DEMO = "Eaw@2026demo"
+DEMO = "testtest"
 
 
 # ------------------------------------------------------------------ 工具

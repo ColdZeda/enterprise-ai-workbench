@@ -45,7 +45,7 @@ async def _create_user(
         "/api/v1/org/users",
         json={
             "username": username,
-            "password": "Eaw@2026demo",
+            "password": "testtest",
             "real_name": real_name,
             "dept_id": dept_id,
             "role_ids": role_ids,
@@ -147,7 +147,7 @@ async def test_cannot_grant_permissions_you_do_not_have(
         "/api/v1/org/users",
         json={
             "username": "hacker01",
-            "password": "Eaw@2026demo",
+            "password": "testtest",
             "real_name": "提权测试",
             "dept_id": 2,
             "role_ids": [admin_role_id],
@@ -190,7 +190,7 @@ async def test_duplicate_username_is_conflict(client: AsyncClient, seeded: None)
         "/api/v1/org/users",
         json={
             "username": "buyer01",
-            "password": "Eaw@2026demo",
+            "password": "testtest",
             "real_name": "重复用户名",
             "dept_id": 2,
             "role_ids": [2],
