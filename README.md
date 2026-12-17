@@ -3,8 +3,8 @@
 采购申请 → 审批 → 收货 → 库存 → 应付 → 付款，一套能真跑起来的 ERP 演示系统，
 上面盖一层受约束的 AI 助手：**AI 只出草稿，落库、审批、收货、付款都由人点。**
 
-在线演示 <http://120.24.67.82:8080>　账号 `admin` / `testtest`
-（另有 `buyer01` 采购、`sales01` 销售、`wh01` 仓管，用来看同一份数据在不同权限下的样子）
+在线演示 <http://120.24.67.82:8080>　四个演示账号 **`admin` / `buyer01` / `sales01` / `wh01`**，口令均为 `testtest`。
+（分别是管理员 / 采购 / 销售 / 仓管，用来看同一份数据在不同权限下的样子；手机号与邮箱见下方表格）
 
 ![工作台](docs/evidence/readme/workbench.png)
 
@@ -90,6 +90,15 @@ docker compose -f deploy/docker-compose.yml exec api python scripts/kb_reseed.py
 
 打开 `http://<IP>:8080`，用 `admin` / `testtest` 登录；`bash deploy/smoke.sh` 自检容器、静态页、API、登录与内存。
 
+演示账号（四个账号口令均为 `testtest`，登录页有一键填充）：
+
+| 账号 | 角色 | 手机号 | 邮箱 |
+|---|---|---|---|
+| `admin` | 管理员 | 13800000001 | admin@example.com |
+| `buyer01` | 采购 | 13800000002 | buyer01@example.com |
+| `sales01` | 销售 | 13800000003 | sales01@example.com |
+| `wh01` | 仓管 | 13800000004 | wh01@example.com |
+
 **只开发（两个进程）**
 
 ```powershell
@@ -104,7 +113,7 @@ cd frontend; pnpm install; pnpm dev        # http://localhost:4000，/api 代理
 | 项 | 值 |
 |---|---|
 | 业务表 / 菜单码 / 页面 | 38 / 30 / 32 |
-| 测试 | 363 条，`uv run pytest` 约 5 分钟 |
+| 测试 | 365 条，`uv run pytest` 约 5 分钟 |
 | 冷启动 | 18 秒（`compose down` 到 api healthy，含 `alembic upgrade head`） |
 | 稳态内存 | ≈ 150 MiB（api 102 + db 45 + web 4） |
 | 镜像 | api 457 MB / web 78 MB（Python 依赖 130 MB，没装 torch） |

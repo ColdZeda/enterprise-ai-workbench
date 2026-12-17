@@ -1,6 +1,6 @@
 # STATUS
 
-> 更新于 2026-12-17（晚）。滚动覆盖，不追加历史。目标：10 秒读完。
+> 更新于 2026-12-17（下午补 README）。滚动覆盖，不追加历史。目标：10 秒读完。
 
 ## 接手清单（上下文压缩后从这里开始）
 
@@ -56,7 +56,10 @@
   服务器换源码 + 镜像、三容器 healthy、`alembic current=0013`、smoke 全过。服务器原本还是旧资料 / 旧口令，
   已 `reset_demo --yes --force` 重灌（4 账号 / `testtest` / 新手机号邮箱 / 纯黑头像）并 `kb_reseed`（6 篇 42 块）。
   线上 API 与 Playwright 验过 `sales01` 合伙人页无 403、`wh01` 跨部门收货 / 撤销通过；服务器也留了 1 张
-  已批准未收货的 `PR-20261217-0003` 给 wh01 试收货。README 未改（用户明确不用）。
+  已批准未收货的 `PR-20261217-0003` 给 wh01 试收货。README 未改（当时按用户要求）；
+  **下午用户后补要求补齐 README**：四个演示账号与统一口令 `testtest`、账号表（角色 / 手机号 / 邮箱）、
+  测试数 363→365 已更新并推双远端（D-042.5，docs-only `[skip ci]`）。旧口令 `Eaw@2026demo` 在 `70c03d2`
+  时已从 README 正文去掉，这次核对本地 / GitHub / Gitee 三处一致。
 - ⚠️ 但 `pytest` 本地 **4 次里红过 1 次**：`test_kb_api.py::test_user_without_menu_is_forbidden`
   期望 403 拿到 401 `TOKEN_INVALID`。同用例单跑、其后 4 次全量跑、CI 都是绿的，**未复现未定位**，
   存疑点写在 `docs/candidates.md` 工程表。真再红，先拿 CI 日志里那句完整断言再动手
